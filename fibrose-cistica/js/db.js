@@ -60,6 +60,15 @@ function unindexRecord(r) {
   state.byPatient.get(r.patientId)?.delete(r.id);
 }
 
+/** erradicação: "28 dias" (texto, versões anteriores) -> dias numérico, como na planilha atual */
+function upgradeRecord(r) {
+  if (r.type !== 'erradicacao' || !r.duracao || r.dias) return r;
+  const m = String(r.duracao).match(/^\s*(\d{1,3})\s*(dias?)?\s*$/i);
+  if (!m) return r;
+  const { duracao, ...rest } = r;
+  return { ...rest, dias: Number(m[1]) };
+}
+
 export async function load() {
   const [patients, records, metaEntries] = await tx(['patients', 'records', 'meta'], 'readonly', async (t) => {
     const p = reqP(t.objectStore('patients').getAll());
@@ -71,7 +80,7 @@ export async function load() {
   });
   state.patients.clear(); state.records.clear(); state.byPatient.clear();
   for (const p of patients) state.patients.set(p.id, p);
-  for (const r of records) indexRecord(r);
+  for (const r of records) indexRecord(upgradeRecord(r));
   state.meta = {};
   metaEntries[0].forEach((k, i) => (state.meta[k] = metaEntries[1][i]));
   state.ready = true;
@@ -139,13 +148,13 @@ export async function deleteRecord(id) {
   return r;
 }
 
-/** grava paciente + registros; replaceRecords apaga os registros antigos do paciente */
+/** grava paciente + registros; deleteIds = registros antigos que saem */
 export async function bulkImport(items, { replaceAll = false } = {}) {
   await tx(['patients', 'records'], 'readwrite', (t) => {
     const ps = t.objectStore('patients'), rs = t.objectStore('records');
     if (replaceAll) { ps.clear(); rs.clear(); }
-    for (const { patient, records, replaceRecords } of items) {
-      if (replaceRecords && !replaceAll) for (const r of patientRecords(patient.id)) rs.delete(r.id);
+    for (const { patient, records, deleteIds } of items) {
+      if (!replaceAll) for (const id of deleteIds || []) rs.delete(id);
       ps.put(patient);
       for (const r of records) rs.put(r);
     }

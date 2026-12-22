@@ -124,8 +124,22 @@ function Summary({ patient, records }) {
   const diagAge = patient.dataNascimento && patient.diagData ? fmtAge(patient.dataNascimento, patient.diagData) : '';
   const modSeries = patient.modulador && patient.moduladorInicio ? [{ x: dayNum(patient.moduladorInicio), label: `Início ${modLabel(patient)}` }] : [];
 
-  const fev = ofType(records, 'funcao').map((r) => ({ x: dayNum(r.date), y: computeRecord(r, patient).vef1_ppre })).filter((p) => has(p.y)).reverse();
-  const zimc = ofType(records, 'antropometria').map((r) => ({ x: dayNum(r.date), y: valueOf(r, 'zimc', patient).v })).filter((p) => has(p.y)).reverse();
+  // mesmos gráficos da aba DADOS (peso, estatura, IMC, VEF1 em litros e cloro no suor) + VEF1 % e Z IMC
+  const pts = (type, fn) => ofType(records, type).map((r) => ({ x: dayNum(r.date), y: fn(r) })).filter((p) => typeof p.y === 'number').reverse();
+  const suor = pts('laboratorio', (r) => r.suor);
+  if (typeof patient.suorValor === 'number' && patient.suorData && !suor.some((p) => p.x === dayNum(patient.suorData))) {
+    suor.push({ x: dayNum(patient.suorData), y: patient.suorValor });
+    suor.sort((p, q) => p.x - q.x);
+  }
+  const trends = [
+    { title: 'Peso (kg)', label: 'Peso', points: pts('antropometria', (r) => r.peso) },
+    { title: 'Estatura (cm)', label: 'Estatura', points: pts('antropometria', (r) => r.estatura) },
+    { title: 'IMC (kg/m²)', label: 'IMC', points: pts('antropometria', (r) => computeRecord(r, patient).imc) },
+    { title: 'Escore-Z do IMC', label: 'Z IMC', points: pts('antropometria', (r) => valueOf(r, 'zimc', patient).v), ref: [{ y: 0, label: '0' }, { y: -2, label: '−2' }] },
+    { title: 'VEF1 (L)', sub: 'pré-BD', label: 'VEF1', points: pts('funcao', (r) => r.vef1_pre) },
+    { title: 'VEF1 (% do previsto)', sub: 'pré-BD', label: 'VEF1 %', points: pts('funcao', (r) => computeRecord(r, patient).vef1_ppre), fmt: (v) => v.toFixed(0) },
+    { title: 'Cloro no suor (mmol/L)', label: 'Cloro', points: suor, ref: [{ y: 60, label: '60' }, { y: 30, label: '30' }] },
+  ].filter((t) => t.points.length > 1);
 
   const yes = (n, one, many) => (n ? plural(n, one, many) : 'Não');
   return html`<div class="summary">
@@ -201,10 +215,8 @@ function Summary({ patient, records }) {
       </${Card}>
     </div>
 
-    ${(fev.length > 1 || zimc.length > 1) && html`<div class="grid-2">
-      ${fev.length > 1 && html`<${LineChart} title="VEF1 (% do previsto)" subtitle="pré-broncodilatador" series=${[{ label: 'VEF1 %', points: fev }]} events=${modSeries} yFmt=${(v) => v.toFixed(0)} height=${200} />`}
-      ${zimc.length > 1 && html`<${LineChart} title="Escore-Z do IMC" series=${[{ label: 'Z IMC', points: zimc }]} events=${modSeries} refLines=${[{ y: 0, label: '0' }, { y: -2, label: '−2' }]} height=${200} />`}
-    </div>`}
+    ${trends.length > 0 && html`<h2 class="trend-title">Evolução</h2>
+    <div class="trend-grid">${trends.map((t) => html`<${LineChart} key=${t.title} title=${t.title} subtitle=${t.sub} series=${[{ label: t.label || t.title, points: t.points }]} events=${modSeries} refLines=${t.ref || []} yFmt=${t.fmt} height=${180} />`)}</div>`}
   </div>`;
 }
 
@@ -322,6 +334,7 @@ function infDetails(r) {
   }
   return html`<${GermChips} keys=${r.germes} />
     ${r.antibiotico && html`<span>${r.antibiotico}</span>`}
+    ${has(r.dias) && html`<span class="muted small">${plural(r.dias, 'dia', 'dias')}</span>`}
     ${r.duracao && html`<span class="muted small">${r.duracao}</span>`}
     ${r.obs && html`<span class="muted small ellipsis" title=${r.obs}>${r.obs}</span>`}`;
 }
@@ -378,7 +391,7 @@ function testeDetails(r, patient) {
   const obs = r.obs ? html`<span class="muted small ellipsis" title=${r.obs}>${r.obs}</span>` : '';
   switch (r.type) {
     case 'peakflow':
-      return html`<span><b>${fmtNum(r.pfe, 0)}</b> L/min</span>${has(r.pfePrev) && html`<span class="muted small">previsto ${fmtNum(r.pfePrev, 0)}</span>`}${pct(c.pfePct)}${obs}`;
+      return html`<span><b>${fmtNum(r.pfe, 0)}</b> L/min</span>${has(c.pfePredito) && html`<span class="muted small">previsto ${fmtNum(c.pfePredito, 0)}</span>`}${pct(c.pfePct)}${obs}`;
     case 'caminhada':
       return html`<span><b>${fmtNum(r.distancia, 0)}</b> m</span>${has(c.distPredita) && html`<span class="muted small">predito ${fmtNum(c.distPredita, 0)}</span>`}${pct(c.distPct)}${spo2}${obs}`;
     case 'dinamometria':

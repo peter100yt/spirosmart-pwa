@@ -6,7 +6,7 @@ import {
 } from './schema.js';
 import {
   parseNum, parseVal, computeRecord, todayISO, isISODate, ofType, nearest, fmtNum, fmtDate, has,
-  pathogensLabel, ageYears,
+  pathogensLabel, ageYears, fieldError,
 } from './calc.js';
 import { zscores } from './growth.js';
 import * as db from './db.js';
@@ -41,12 +41,17 @@ export function valuesFrom(fields, draft) {
     else if (f.type === 'chips') v = Array.isArray(raw) && raw.length ? raw : null;
     else if (f.type === 'date') {
       v = raw || null;
-      if (v && !isISODate(v)) errors[f.key] = 'Data inválida';
     } else v = typeof raw === 'string' ? raw.trim() || null : raw ?? null;
     if (f.required && (v === null || v === '')) errors[f.key] = 'Obrigatório';
+    if (!errors[f.key]) { const e = fieldError(f, v, draft); if (e) errors[f.key] = e; }
     values[f.key] = v;
   }
   return { values, errors };
+}
+
+/** leva a tela até o primeiro campo com erro (formulários longos) */
+function showFirstError() {
+  setTimeout(() => document.querySelector('.modal .has-error, .modal .form-error')?.scrollIntoView({ block: 'center' }), 30);
 }
 
 function hasContent(fields, values) {
@@ -73,7 +78,7 @@ export function newRecordDraft(section, patient, records, date = todayISO()) {
 }
 
 // --------------------------------------------------------- campos da seção ----
-function SpiroGrid({ section, draft, set }) {
+function SpiroGrid({ section, draft, set, errors = {} }) {
   const vals = {};
   for (const p of SPIRO_PARAMS) for (const c of SPIRO_COLS) vals[`${p.k}_${c.k}`] = parseNum(draft[`${p.k}_${c.k}`]);
   const comp = computeRecord({ type: 'funcao', ...vals }, null);
@@ -84,15 +89,17 @@ function SpiroGrid({ section, draft, set }) {
         <th scope="row">${p.label} <span class="unit">${p.unit}</span></th>
         ${SPIRO_COLS.map((c) => {
           const f = section.fieldByKey[`${p.k}_${c.k}`];
-          return html`<td><input class="input num" type="text" inputmode="decimal" autocomplete="off" aria-label=${f.label}
+          return html`<td class=${errors[f.key] ? 'has-error' : ''} title=${errors[f.key] || ''}><input class="input num" type="text" inputmode="decimal" autocomplete="off" aria-label=${f.label}
             value=${draft[f.key] ?? ''} onInput=${(e) => set(f.key, e.target.value)} /></td>`;
         })}
         <td class="calc">${fmtNum(comp[`${p.k}_ppre`], 0)}</td>
         <td class="calc">${fmtNum(comp[`${p.k}_ppos`], 0)}</td>
-        <td class="calc">${fmtNum(comp[`${p.k}_bd`], 1)}</td>
+        <td class=${'bd' + (errors[`${p.k}_bd`] ? ' has-error' : '')} title=${errors[`${p.k}_bd`] || ''}><input class="input num" type="text" inputmode="decimal" autocomplete="off" aria-label=${`${p.label} BD %`}
+          placeholder=${fmtNum(comp[`${p.k}_bd`], 1)} value=${draft[`${p.k}_bd`] ?? ''} onInput=${(e) => set(`${p.k}_bd`, e.target.value)} /></td>
       </tr>`)}</tbody>
     </table>
-    <p class="hint">LIN = limite inferior da normalidade. Os percentuais e a resposta ao broncodilatador (BD %) são calculados automaticamente.</p>
+    <p class="hint">LIN = limite inferior da normalidade. Os percentuais são calculados automaticamente. BD %: digite o valor do laudo ou deixe em branco para usar o calculado (em cinza).</p>
+    ${Object.keys(errors).some((k) => section.fieldByKey[k]?.grid) && html`<p class="form-error">Há número inválido na tabela (campo em vermelho).</p>`}
   </div>`;
 }
 
@@ -126,6 +133,12 @@ export function SectionFields({ section, draft, set, patient, records, hideDate,
   }
   const imc = section.type === 'antropometria' ? computeRecord({ type: 'antropometria', peso: parseNum(draft.peso), estatura: parseNum(draft.estatura) }).imc : null;
 
+  // previsto do peak flow / distância predita: mostra o calculado quando em branco
+  const calcFields = section.fields.filter((f) => f.calcKey);
+  const calc = calcFields.length
+    ? computeRecord({ type: section.type, date: isISODate(d) ? d : null, ...Object.fromEntries(section.fields.filter((f) => f.type === 'num' && !f.calcKey).map((f) => [f.key, parseNum(draft[f.key])])) }, patient)
+    : null;
+
   const renderField = (f, i) => {
     let placeholder, hint;
     if (f.auto && zc) {
@@ -133,6 +146,8 @@ export function SectionFields({ section, draft, set, patient, records, hideDate,
       if (v !== null) placeholder = `${fmtNum(v, 2)} (calc.)`;
       hint = f.auto === 'zpi' || f.auto === 'zpa' ? f.hint : null;
     }
+    if (calc && has(calc[f.calcKey])) placeholder = `${fmtNum(calc[f.calcKey], 0)} (calc.)`;
+    if (f.calcKey && !patient?.sexo) hint = 'Informe o sexo no cadastro para cálculo automático';
     if (f.auto && !patient?.sexo) hint = 'Informe o sexo no cadastro para cálculo automático';
     const err = errors[f.key];
     return html`<div class=${err ? 'has-error' + (f.wide || f.type === 'chips' ? ' wide' : '') : 'contents'} key=${f.key}>
@@ -144,7 +159,7 @@ export function SectionFields({ section, draft, set, patient, records, hideDate,
     const top = fields.filter((f) => !f.grid && f.key !== 'obs');
     return html`<div class="form-grid">
       ${top.map(renderField)}
-      <${SpiroGrid} section=${section} draft=${draft} set=${set} />
+      <${SpiroGrid} section=${section} draft=${draft} set=${set} errors=${errors} />
       ${fields.filter((f) => f.key === 'obs').map(renderField)}
     </div>`;
   }
@@ -187,7 +202,7 @@ export function RecordForm({ section, patient, record, records, close, initialDa
 
   const save = async (another) => {
     const { values, errors: errs } = valuesFrom(section.fields, draft);
-    if (Object.keys(errs).length) { setErrors(errs); return; }
+    if (Object.keys(errs).length) { setErrors(errs); showFirstError(); return; }
     if (!hasContent(section.fields, values)) { setErrors({ _form: 'Preencha pelo menos um campo além da data.' }); return; }
     setSaving(true);
     const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== ''));
@@ -258,7 +273,7 @@ export function PatientForm({ patient, close, onSaved }) {
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const save = async () => {
     const { values, errors: errs } = valuesFrom(PATIENT_FIELDS, draft);
-    if (Object.keys(errs).length) { setErrors(errs); return; }
+    if (Object.keys(errs).length) { setErrors(errs); showFirstError(); return; }
     const comorbidades = draft.comorbidades.map((c) => ({ patologia: c.patologia.trim(), medicamento: c.medicamento.trim() })).filter((c) => c.patologia || c.medicamento);
     const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== ''));
     const saved = await db.savePatient({ ...(patient ? { id: patient.id, createdAt: patient.createdAt } : {}), ...clean, comorbidades });
@@ -321,13 +336,13 @@ export function QuickVisit({ patient, records, close }) {
       if (anthroOn && t === 'funcao') { draft.peso = toStr(anthroVals.peso); draft.estatura = toStr(anthroVals.estatura); }
       if (anthroOn && t === 'peakflow' && has(anthroVals.estatura)) draft.altura = toStr(anthroVals.estatura);
       const { values, errors: e } = valuesFrom(s.fields, draft);
-      delete e.date;
+      if (e.date) { errs._date = e.date; delete e.date; }
       if (Object.keys(e).length) { errs[t] = e; continue; }
       if (!hasContent(s.fields, values)) continue;
       const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== ''));
       out.push({ ...clean, date, type: t, patientId: patient.id });
     }
-    if (Object.keys(errs).length) { setErrors(errs); return; }
+    if (Object.keys(errs).length) { setErrors(errs); showFirstError(); return; }
     if (!out.length) { setErrors({ _form: 'Nenhum dado preenchido.' }); return; }
     await db.saveRecords(out);
     toast(`Consulta de ${fmtDate(date)} registrada (${out.length} ${out.length === 1 ? 'seção' : 'seções'}).`, { kind: 'ok' });
@@ -341,7 +356,7 @@ export function QuickVisit({ patient, records, close }) {
     </div>
     <div class="modal-body">
       <div class="quick-top">
-        <${FieldShell} label="Data da consulta" id="qv-date" hint=${errors._date}>
+        <${FieldShell} label="Data da consulta" id="qv-date" hint=${errors._date} cls=${errors._date ? 'has-error' : ''}>
           <input id="qv-date" class="input" type="date" value=${date} onInput=${(e) => setDate(e.target.value)} autofocus />
         </${FieldShell}>
         <div class="field wide">

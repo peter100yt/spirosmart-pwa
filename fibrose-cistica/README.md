@@ -10,10 +10,14 @@ Endereço após a publicação: `<seu-site>/fibrose-cistica/`
 
 1. **Importar as planilhas atuais** — em *Pacientes › Importar planilhas* (ou *Dados e backup*),
    selecione um ou vários arquivos `.xlsx` de uma vez. O sistema mostra uma prévia por arquivo
-   (nº de registros de cada aba e avisos) antes de gravar. Se o paciente já existir
-   (mesmo nome + data de nascimento), a importação atualiza o cadastro em vez de duplicar.
-2. Abra cada paciente importado e, em **Cadastro**, confira o **sexo** (a planilha não tem esse
-   campo e ele é necessário para os escores-Z automáticos).
+   (nº de registros de cada aba e avisos) antes de gravar. No Google Planilhas, use
+   *Arquivo › Fazer download › Microsoft Excel (.xlsx)*. O modelo atual e o antigo são aceitos.
+   Se o paciente já existir (mesmo nome + data de nascimento), o padrão é **atualizar**: registros da
+   mesma seção e data são completados e o que só está no sistema é mantido. Também dá para substituir
+   as seções da planilha (dinamometria e sentar/levantar são preservados).
+2. O **sexo** vem da aba PeakFlow ("Sexo do paciente"). Se estiver em branco, preencha em **Cadastro**:
+   ele é necessário para escores-Z, peak flow e caminhada previstos. Confira também a forma de diagnóstico,
+   que a planilha traz apenas como "TNN/TARDIO".
 3. Nas consultas seguintes, use **Registrar consulta**: uma única tela com a data e as seções
    que serão lançadas (antropometria, espirometria, cultura, laboratório, visita do modulador…).
    Seções deixadas em branco são ignoradas.
@@ -40,15 +44,19 @@ protocolo do serviço.
 | Idade em cada registro | data de nascimento × data do registro |
 | IMC | peso / estatura² |
 | Escores-Z (E/I, IMC/I, P/I até 10 anos, P/A até 5 anos) | método LMS da OMS — Padrões 2006 (0–5 anos) e Referência 2007 (5–19 anos). Se o valor for digitado, o digitado prevalece; os calculados aparecem em itálico |
-| % do previsto e resposta ao broncodilatador | pré-BD/previsto, pós-BD/previsto e (pós − pré)/pré |
+| % do previsto e resposta ao broncodilatador | pré-BD/previsto, pós-BD/previsto e (pós − pré)/pré. Se o BD% for digitado, o digitado prevalece |
 | Dias de internação | alta − admissão + 1 (ou até hoje, se sem alta) |
-| Peak flow | % do previsto, com faixas 80% / 50% |
+| Peak flow | previsto pela altura, como na planilha: masc. 5,3 × altura − 433; fem. 4,4 × altura − 324 (ou digitado); faixas 80% / 50% |
 | Teste de caminhada | distância predita = 622,461 − 1,846 × idade + 61,503 × sexo (masc. = 1), a mesma equação da planilha, quando não informada |
 | Visitas do modulador | peso, Z, VEF1/CVF % prev., cultura, suor e exames são trazidos do registro **mais próximo** da data da visita (até 6 meses) |
 | Seguimento no ano | erradicações, exacerbações, tratamento oral/IV (episódios e dias), internações (por exacerbação e por outras causas), germes isolados |
 | Controle de exames | data e tempo desde a última cultura, espirometria, laboratório, imagem, TC de tórax, elastase, teste do suor e avaliação oftalmológica |
 
 Os registros são sempre ordenados por data automaticamente.
+
+Os formulários usam as mesmas regras de validação da planilha (datas futuras, estatura em cm de 30 a 220,
+peso até 200 kg, tratamento de 1 a 365 dias, alta não anterior à admissão etc.). Na importação, valores fora
+da faixa são trazidos e listados nos avisos. Os limites ficam em `js/schema.js` (`min`, `max`, `noFuture`).
 
 ## Relatório anual e pesquisa
 
