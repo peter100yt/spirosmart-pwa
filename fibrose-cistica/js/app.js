@@ -6,6 +6,7 @@ import { Icon, ModalHost, toast } from './ui.js';
 import { PatientList, ReportPage, DataPage } from './pages.js';
 import { DashboardPage } from './dashboard.js';
 import { PatientPage } from './patient.js';
+import { LoginPage } from './login.js';
 
 const WEEK = 7 * 864e5;
 
@@ -45,6 +46,8 @@ function App() {
     db.load().catch((e) => setError(e));
     return unsub;
   }, []);
+  // prévia visual do login; não exige autenticação para abrir o restante do sistema
+  if (route.parts[0] === 'login') return html`<${LoginPage} />`;
   if (error) {
     return html`<div class="page"><div class="empty"><h3>Não foi possível abrir o banco de dados local</h3><p class="muted">${String(error.message || error)}</p>
       <p class="muted small">Verifique se o navegador não está em modo privativo/anônimo e se o armazenamento de sites está permitido.</p></div></div>`;

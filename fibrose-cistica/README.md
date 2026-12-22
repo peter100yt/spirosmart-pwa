@@ -98,6 +98,7 @@ js/db.js            armazenamento local (IndexedDB)
 js/xlsx-import.js   leitura das planilhas no modelo atual
 js/xlsx-export.js   exportações Excel;  js/backup.js  backup JSON (com senha opcional)
 js/dashboard.js     painel (regras de atenção e indicadores)
+js/login.js         página de login em #/login (só visual: ainda não há autenticação)
 js/app.js, pages.js, patient.js, forms.js, charts.js, ui.js, router.js   interface
 vendor/             Preact + htm, Chart.js, ExcelJS (licenças MIT/Apache na mesma pasta)
 ```
