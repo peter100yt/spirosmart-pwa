@@ -136,6 +136,10 @@ Arquivos estáticos — não há etapa de build. Basta publicar a pasta junto co
 **Ao publicar uma nova versão, altere `VERSION` em `sw.js`** para que os aparelhos que já usam
 o sistema recebam a atualização (aparece o aviso “Nova versão disponível — Atualizar”).
 
+No Cloudflare Pages: conecte o repositório, deixe o comando de build vazio, use `fibrose-cistica` como
+diretório de saída e `main` como branch de produção. Cada publicação na `main` atualiza os dois endereços.
+Os cabeçalhos ficam em `_headers`.
+
 ## Estrutura
 
 ```

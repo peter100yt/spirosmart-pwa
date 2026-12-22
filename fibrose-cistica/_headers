@@ -1,0 +1,6 @@
+# Cabeçalhos usados pelo Cloudflare Pages (o GitHub Pages ignora este arquivo)
+/*
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: no-referrer
