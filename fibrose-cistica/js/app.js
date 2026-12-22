@@ -86,7 +86,18 @@ function App() {
   return html`<${TopBar} route=${route} /><main id="main">${comLogin && html`<${DadosLocais} />`}${page}</main><${ModalHost} />`;
 }
 
-render(html`<${App} />`, document.getElementById('app'));
+// O sistema mudou de endereço. Quem ainda tem pacientes só neste navegador continua aqui até enviá-los ao
+// servidor, porque o endereço novo não enxerga esses dados.
+const NOVO_ENDERECO = 'https://fibrosmart.pages.dev/';
+async function mudouDeEndereco() {
+  if (location.hostname !== 'peter100yt.github.io') return false;
+  try {
+    if ((await db.lerLocal()).patients.length) return false;
+  } catch { return false; }
+  location.replace(NOVO_ENDERECO + location.hash);
+  return true;
+}
+mudouDeEndereco().then((mudou) => { if (!mudou) render(html`<${App} />`, document.getElementById('app')); });
 
 // com servidor: traz as alterações da equipe ao voltar para a aba e a cada 2 minutos
 if (comLogin) {

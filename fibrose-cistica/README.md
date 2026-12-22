@@ -1,5 +1,8 @@
 # FibroSmart — acompanhamento de pacientes com fibrose cística
 
+> **Mudou de lugar.** O sistema fica em https://fibrosmart.pages.dev e o código no repositório `fibrosmart`.
+> Esta cópia só redireciona quem abre o link antigo; não receberá novidades.
+
 Sistema web (PWA, funciona offline) que substitui a planilha individual por paciente
 (abas DADOS, Antropometria, Internamentos, Exacerbação/Erradicação, Laboratório, Culturas,
 Imagem, Modulador, Função Pulmonar e Peak Flow) por um cadastro único com **vários pacientes**.

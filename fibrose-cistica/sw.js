@@ -1,6 +1,6 @@
 // Service worker do FibroSmart: funcionamento offline.
 // IMPORTANTE: ao publicar uma nova versão, altere VERSION para que os usuários recebam a atualização.
-const VERSION = 'fibrosmart-v11';
+const VERSION = 'fibrosmart-v12';
 const ASSETS = [
   './', // não listar index.html: alguns serviços o redirecionam e a página deixaria de abrir
   'manifest.webmanifest',
@@ -40,7 +40,8 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)));
+  // última versão neste endereço: assume sem esperar, para o redirecionamento chegar a todos
+  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
