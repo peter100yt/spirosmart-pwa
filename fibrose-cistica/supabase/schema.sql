@@ -216,3 +216,96 @@ create policy "editores alteram" on public.registros for update to authenticated
 
 drop policy if exists "admin lê o histórico" on public.auditoria;
 create policy "admin lê o histórico" on public.auditoria for select to authenticated using ((select public.papel_atual()) = 'admin');
+
+-- ------------------------------------------------- backup automático ----
+-- O navegador do administrador transforma a senha em chave; a senha em si nunca chega aqui.
+-- Ninguém lê esta tabela pela API: só as funções abaixo.
+create table if not exists public.copia_automatica (
+  id          integer primary key default 1 check (id = 1),
+  sal         text not null,
+  iteracoes   integer not null,
+  chave       text not null,
+  token_hash  text not null,
+  criado_em   timestamptz not null default now(),
+  criado_por  uuid,
+  gerado_em   timestamptz,
+  gerado_n    jsonb,
+  salvo_em    timestamptz,
+  salvo_n     jsonb
+);
+alter table public.copia_automatica enable row level security;
+revoke all on public.copia_automatica from public, anon, authenticated, service_role;
+
+create or replace function public.configurar_copia(p_sal text, p_iteracoes integer, p_chave text, p_token_hash text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(public.papel_atual(), '') <> 'admin' then raise exception 'sem_permissao' using errcode = '42501'; end if;
+  if length(decode(p_chave, 'base64')) <> 32 or length(decode(p_sal, 'base64')) < 16
+     or p_iteracoes < 100000 or p_token_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'copia_invalida' using errcode = 'PT400';
+  end if;
+  insert into public.copia_automatica as c (id, sal, iteracoes, chave, token_hash, criado_por)
+  values (1, p_sal, p_iteracoes, p_chave, p_token_hash, (select auth.uid()))
+  on conflict (id) do update set sal = excluded.sal, iteracoes = excluded.iteracoes, chave = excluded.chave,
+    token_hash = excluded.token_hash, criado_por = excluded.criado_por, criado_em = now(),
+    gerado_em = null, gerado_n = null, salvo_em = null, salvo_n = null;
+  insert into public.auditoria (quem, quem_email, tabela, registro_id, acao)
+  values ((select auth.uid()), (select m.email from public.membros m where m.user_id = (select auth.uid())), 'copia_automatica', '1', 'configurou');
+end $$;
+
+create or replace function public.desligar_copia() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(public.papel_atual(), '') <> 'admin' then raise exception 'sem_permissao' using errcode = '42501'; end if;
+  delete from public.copia_automatica where id = 1;
+  insert into public.auditoria (quem, quem_email, tabela, registro_id, acao)
+  values ((select auth.uid()), (select m.email from public.membros m where m.user_id = (select auth.uid())), 'copia_automatica', '1', 'desligou');
+end $$;
+
+create or replace function public.estado_copia() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if coalesce(public.papel_atual(), '') <> 'admin' then raise exception 'sem_permissao' using errcode = '42501'; end if;
+  return coalesce(
+    (select jsonb_build_object('ligada', true, 'criado_em', c.criado_em, 'salvo_em', c.salvo_em, 'salvo_n', c.salvo_n)
+       from public.copia_automatica c where c.id = 1),
+    jsonb_build_object('ligada', false));
+end $$;
+
+-- Chamadas só pela Edge Function "backup". Nulo = token desconhecido.
+create or replace function public.gerar_copia(p_token_hash text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  c public.copia_automatica;
+  v_pacientes jsonb;
+  v_registros jsonb;
+  v_n jsonb;
+begin
+  select * into c from public.copia_automatica where id = 1 and token_hash = p_token_hash;
+  if not found then return null; end if;
+  -- um único comando, para pacientes e registros serem do mesmo instante
+  select
+    (select coalesce(jsonb_agg(p.dados || jsonb_build_object('id', p.id) order by p.id), '[]')
+       from public.pacientes p where p.excluido_em is null),
+    (select coalesce(jsonb_agg(r.dados || jsonb_build_object('id', r.id, 'patientId', r.paciente_id) order by r.id), '[]')
+       from public.registros r where r.excluido_em is null)
+    into v_pacientes, v_registros;
+  v_n := jsonb_build_object('patients', jsonb_array_length(v_pacientes), 'records', jsonb_array_length(v_registros));
+  update public.copia_automatica set gerado_em = now(), gerado_n = v_n where id = 1;
+  return jsonb_build_object('sal', c.sal, 'iteracoes', c.iteracoes, 'chave', c.chave, 'conteudo', jsonb_build_object(
+    'format', 'registro-fc-backup', 'version', 1, 'exportedAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'counts', v_n, 'patients', v_pacientes, 'records', v_registros)::text);
+end $$;
+
+create or replace function public.confirmar_copia(p_token_hash text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.copia_automatica set salvo_em = now(), salvo_n = gerado_n
+   where id = 1 and token_hash = p_token_hash and gerado_em is not null;
+  return found;
+end $$;
+
+revoke all on function public.configurar_copia(text, integer, text, text), public.desligar_copia(), public.estado_copia(),
+  public.gerar_copia(text), public.confirmar_copia(text) from public, anon, authenticated, service_role;
+grant execute on function public.configurar_copia(text, integer, text, text), public.desligar_copia(), public.estado_copia() to authenticated;
+grant execute on function public.gerar_copia(text), public.confirmar_copia(text) to service_role;

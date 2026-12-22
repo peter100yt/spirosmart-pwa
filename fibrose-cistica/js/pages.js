@@ -12,6 +12,7 @@ import { parseWorkbook, patientKey, loadWorkbook, planRecords } from './xlsx-imp
 import { buildDatabaseWorkbook, buildAnnualWorkbook, workbookBlob } from './xlsx-export.js';
 import { ANNUAL_COLUMNS, annualRow, cellText } from './report.js';
 import { makeBackup, readBackup } from './backup.js';
+import { BackupAutomatico } from './autobackup.js';
 import { podeEditar, ehAdmin } from './auth.js';
 
 const normName = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -350,9 +351,10 @@ export function DataPage() {
   return html`<div class="page narrow">
     <div class="page-head"><div><h1>Dados e backup</h1><p class="muted">${nP} paciente${nP === 1 ? '' : 's'} · ${nR} registro${nR === 1 ? '' : 's'} ${remoto ? 'no servidor da equipe' : 'armazenados neste dispositivo'}.</p></div></div>
 
+    ${remoto && ehAdmin() && html`<${BackupAutomatico} />`}
     <section class="card">
-      <div class="card-head"><h3><${Icon} name="shield" size=${17} /> Backup</h3></div>
-      <p>${remoto ? 'Os dados ficam no servidor. O plano gratuito do Supabase não guarda cópias: baixe um backup periodicamente e guarde-o em local seguro.' : 'Os dados ficam salvos apenas neste navegador. Gere um backup periodicamente (e antes de trocar de computador) e guarde-o em local seguro.'}</p>
+      <div class="card-head"><h3><${Icon} name="shield" size=${17} /> ${remoto ? 'Backup manual' : 'Backup'}</h3></div>
+      <p>${remoto ? 'Os dados ficam no servidor. Baixe uma cópia quando quiser, por exemplo antes de uma importação grande, e guarde-a em local seguro.' : 'Os dados ficam salvos apenas neste navegador. Gere um backup periodicamente (e antes de trocar de computador) e guarde-o em local seguro.'}</p>
       <p class="muted small">Último backup${remoto ? ' feito por você neste navegador' : ''}: ${lastBackup ? `${new Date(lastBackup).toLocaleString('pt-BR')} (${fmtSince(new Date(lastBackup).toISOString().slice(0, 10))})` : 'nunca'}</p>
       <div class="row-actions">
         <button class="btn btn-primary" onClick=${backup} disabled=${!nP}><${Icon} name="download" size=${16} /> Baixar backup</button>
@@ -361,7 +363,7 @@ export function DataPage() {
 
     ${podeEditar() && html`<section class="card">
       <div class="card-head"><h3><${Icon} name="refresh" size=${17} /> Restaurar backup</h3></div>
-      <p>${remoto ? 'Use para recuperar uma cópia.' : 'Use para transferir os dados para outro computador ou recuperar uma cópia.'}</p>
+      <p>${remoto ? 'Use para recuperar uma cópia, inclusive as automáticas do Google Drive. Antes de restaurar, o sistema mostra o que há no arquivo; se quiser só conferir, cancele nesse ponto.' : 'Use para transferir os dados para outro computador ou recuperar uma cópia.'}</p>
       <div class="seg" role="group" aria-label="Modo de restauração">
         <button type="button" class=${'seg-btn' + (mode === 'merge' ? ' on' : '')} aria-pressed=${mode === 'merge'} onClick=${() => setMode('merge')}>Mesclar com os dados atuais</button>
         ${ehAdmin() && html`<button type="button" class=${'seg-btn' + (mode === 'replace' ? ' on' : '')} aria-pressed=${mode === 'replace'} onClick=${() => setMode('replace')}>Substituir tudo</button>`}

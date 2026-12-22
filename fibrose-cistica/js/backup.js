@@ -23,6 +23,14 @@ async function deriveKey(password, salt, iterations) {
   );
 }
 
+/** backup automático: transforma a senha na chave que o servidor usa; a senha não sai do navegador */
+export async function prepararChave(senha) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const base = await crypto.subtle.importKey('raw', enc.encode(senha), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, base, 256);
+  return { sal: b64(salt), iteracoes: ITER, chave: b64(bits) };
+}
+
 export async function makeBackup({ patients, records }, password) {
   const payload = {
     format: FORMAT,

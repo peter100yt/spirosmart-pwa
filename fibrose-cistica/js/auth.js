@@ -138,6 +138,13 @@ export async function definirSenha(senha, tipo, codigo) {
   return null;
 }
 
+/** chama uma função do banco; em caso de falha, o erro já vem com texto para a tela */
+export async function chamar(funcao, args) {
+  const { data, error } = await cliente.rpc(funcao, args);
+  if (error) throw new Error(error.code === '42501' ? 'Só administradores podem fazer isso.' : mensagem(error));
+  return data;
+}
+
 // ---------------------------------------------------------------- equipe ----
 export async function listarEquipe() {
   const { data, error } = await cliente.from('membros').select('user_id, email, nome, papel, ativo').order('nome');

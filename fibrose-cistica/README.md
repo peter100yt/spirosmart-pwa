@@ -79,7 +79,8 @@ Depende de `js/config.js`:
 * **Preenchido (com login):** os dados ficam no Supabase da equipe e são carregados só depois do login.
   Nada de paciente é gravado no navegador. É preciso internet.
 
-Nos dois casos, **faça backups regularmente** em *Dados e backup › Baixar backup* (com senha, AES-256).
+Com login, ligue o **backup automático** (abaixo). Sem login, **faça backups regularmente** em
+*Dados e backup › Baixar backup* (com senha, AES-256).
 São dados sensíveis de saúde (LGPD): guarde backups e exportações em local seguro e combine com o
 serviço o uso do servidor em nuvem.
 
@@ -98,12 +99,25 @@ serviço o uso do servidor em nuvem.
 * As permissões são aplicadas no banco (`supabase/schema.sql`), não só na tela. Exclusões podem ser
   revertidas e toda alteração fica na tabela `auditoria` (quem, quando, antes e depois), visível ao administrador.
 
+### Backup automático
+
+Em *Dados e backup › Backup automático*, o administrador cria uma senha e recebe um script para colar em
+script.google.com. Uma vez por dia o script pede a cópia à função `backup`, guarda na pasta
+"Registro FC - backups" do Google Drive e confirma ao sistema, que mostra a data da última cópia e avisa
+se ficar 2 dias sem nenhuma. Ficam as 30 cópias mais recentes e uma por mês dos 12 meses anteriores.
+
+* A cópia já sai do servidor criptografada (AES-256). A senha não é guardada em lugar nenhum: **sem ela, não
+  há como restaurar**. O servidor guarda só a chave derivada dela, que nenhum usuário consegue ler.
+* Para restaurar: baixe o arquivo do Drive e use *Restaurar backup*.
+* As contas de usuário e o histórico (`auditoria`) não entram na cópia.
+
 ### Ativar (uma vez)
 
 1. Em [supabase.com](https://supabase.com), crie a conta e um projeto na região **South America (São Paulo)**.
 2. *SQL Editor*: cole e rode todo o `supabase/schema.sql`.
 3. *Edge Functions*: crie a função `equipe` com o conteúdo de `supabase/functions/equipe/index.ts` e
    **desligue** "Verify JWT" (a própria função confere quem chama).
+   Faça o mesmo com a função `backup` (`supabase/functions/backup/index.ts`).
 4. *Authentication*: desligue "Allow new users to sign up", use senha mínima de 10 caracteres e, se quiser que
    os links de convite durem um dia, aumente "Email OTP Expiration" para 86400.
 5. *Authentication › Users › Add user*: crie o primeiro administrador (e-mail, senha e "Auto Confirm").
@@ -131,6 +145,7 @@ js/calc.js          idade, IMC, % previsto, indicadores anuais, “registro mais
 js/growth.js        escores-Z OMS  (tabelas em js/growth-data.js, geradas por tools/build-growth-data.py)
 js/db.js            dados em memória, gravados no servidor ou no IndexedDB
 js/xlsx-import.js   leitura das planilhas no modelo atual
+js/autobackup.js    backup automático no Google Drive (configuração e script)
 js/xlsx-export.js   exportações Excel;  js/backup.js  backup JSON (com senha opcional)
 js/dashboard.js     painel (regras de atenção e indicadores)
 js/config.js        endereço do servidor (em branco = sem login)
