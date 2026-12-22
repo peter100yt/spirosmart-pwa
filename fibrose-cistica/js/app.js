@@ -6,13 +6,15 @@ import { Icon, ModalHost, toast } from './ui.js';
 import { PatientList, ReportPage, DataPage } from './pages.js';
 import { DashboardPage } from './dashboard.js';
 import { PatientPage } from './patient.js';
-import { LoginPage } from './login.js';
+import { LoginPage, AcessoPage, AvisoAcesso } from './login.js';
+import { EquipePage, ContaMenu, DadosLocais } from './team.js';
+import { comLogin, iniciar, useAuth, ehAdmin } from './auth.js';
 
 const WEEK = 7 * 864e5;
 
 function needsBackup() {
   const { meta, patients } = db.store;
-  if (!patients.size) return false;
+  if (!patients.size || !ehAdmin()) return false; // com login, o backup fica a cargo do administrador
   if (!meta.lastBackup) return true;
   return (meta.lastChange || 0) > meta.lastBackup && Date.now() - meta.lastBackup > WEEK;
 }
@@ -31,8 +33,10 @@ function TopBar({ route }) {
         ${link('#/pacientes', 'Pacientes', 'users', a === 'pacientes' || a === 'p')}
         ${link('#/relatorio', 'Relatório anual', 'report', a === 'relatorio')}
         ${link('#/dados', 'Dados e backup', 'db', a === 'dados')}
+        ${comLogin && ehAdmin() && link('#/equipe', 'Equipe', 'shield', a === 'equipe')}
       </nav>
       ${needsBackup() && html`<a class="backup-pill" href="#/dados" title="Há alterações sem backup"><${Icon} name="alert" size=${15} /><span>Backup pendente</span></a>`}
+      ${comLogin && html`<${ContaMenu} />`}
     </div>
   </header>`;
 }
@@ -41,13 +45,19 @@ function App() {
   const [, setRev] = useState(0);
   const [error, setError] = useState(null);
   const route = useRoute();
+  const auth = useAuth();
   useEffect(() => {
     const unsub = db.subscribe(setRev);
-    db.load().catch((e) => setError(e));
+    if (comLogin) iniciar(); else db.load().catch((e) => setError(e));
     return unsub;
   }, []);
-  // prévia visual do login; não exige autenticação para abrir o restante do sistema
-  if (route.parts[0] === 'login') return html`<${LoginPage} />`;
+  // com login configurado, nada do sistema aparece antes de entrar
+  if (comLogin) {
+    if (auth.fase === 'carregando') return html`<div class="loading">Carregando…</div>`;
+    if (route.parts[0] === 'acesso' && route.parts[2]) return html`<${AcessoPage} key=${route.parts[2]} tipo=${route.parts[1]} codigo=${route.parts[2]} />`;
+    if (auth.fase === 'fora') return html`<${LoginPage} />`;
+    if (auth.fase !== 'dentro') return html`<${AvisoAcesso} />`;
+  } else if (route.parts[0] === 'login') return html`<${LoginPage} />`;
   if (error) {
     return html`<div class="page"><div class="empty"><h3>Não foi possível abrir o banco de dados local</h3><p class="muted">${String(error.message || error)}</p>
       <p class="muted small">Verifique se o navegador não está em modo privativo/anônimo e se o armazenamento de sites está permitido.</p></div></div>`;
@@ -60,11 +70,19 @@ function App() {
   else if (a === 'p' && b) page = html`<${PatientPage} id=${b} tab=${c} key=${b} />`;
   else if (a === 'relatorio') page = html`<${ReportPage} />`;
   else if (a === 'dados') page = html`<${DataPage} />`;
+  else if (a === 'equipe' && comLogin && ehAdmin()) page = html`<${EquipePage} />`;
   else page = html`<${DashboardPage} />`;
-  return html`<${TopBar} route=${route} /><main id="main">${page}</main><${ModalHost} />`;
+  return html`<${TopBar} route=${route} /><main id="main">${comLogin && html`<${DadosLocais} />`}${page}</main><${ModalHost} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
+
+// com servidor: traz as alterações da equipe ao voltar para a aba e a cada 2 minutos
+if (comLogin) {
+  const atualizar = () => { if (document.visibilityState === 'visible') db.sync().catch(() => {}); };
+  document.addEventListener('visibilitychange', atualizar);
+  setInterval(atualizar, 2 * 60 * 1000);
+}
 
 // --------------------------------------------------- service worker (offline) ----
 let updateRequested = false;

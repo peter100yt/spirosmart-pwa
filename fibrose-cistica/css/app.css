@@ -518,6 +518,49 @@ table.data td.details .ellipsis { max-width: 360px; }
 @media (max-height: 620px) and (min-width: 861px) { .login-curve { display: none; } }
 @media (prefers-reduced-motion: reduce) { .lc-main { animation: none; } }
 
+.login-fields { display: flex; flex-direction: column; gap: 18px; }
+.login-note.is-error { background: var(--danger-soft); }
+.login-note.is-error .icon { color: var(--danger); }
+.modal .login-pass .icon-btn { position: absolute; right: 1px; top: 1px; }
+
+/* conta e equipe */
+.topbar .conta { margin-left: auto; }
+.backup-pill + .conta { margin-left: 0; }
+.conta-btn { height: 36px; border-color: var(--border); }
+.conta .menu { min-width: 230px; }
+.conta-id { display: flex; flex-direction: column; padding: 10px 12px 12px; margin-bottom: 4px; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }
+.conta-id small { color: var(--text-2); }
+.equipe { list-style: none; margin: 16px 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.equipe li { display: grid; grid-template-columns: minmax(0, 1fr) 150px 300px; gap: 12px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--grid); }
+.equipe li:last-child { border-bottom: 0; }
+.equipe .input-sm { width: 100%; }
+.eq-nome small { display: block; color: var(--text-2); overflow-wrap: anywhere; }
+.inativo .eq-nome b { color: var(--text-2); font-weight: 550; }
+.eq-acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.papeis { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.papeis legend { padding: 0; margin-bottom: 6px; }
+.papel { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; cursor: pointer; }
+.papel.on { border-color: var(--primary); background: var(--primary-soft); }
+.papel input { margin: 3px 0 0; accent-color: var(--primary); }
+.papel small { display: block; color: var(--text-2); }
+.papeis-ajuda { display: grid; gap: 4px; font-size: 13px; margin: 0; }
+.papeis-ajuda div { display: flex; gap: 6px; flex-wrap: wrap; }
+.papeis-ajuda dt { font-weight: 650; }
+.papeis-ajuda dd { margin: 0; color: var(--text-2); }
+.copy-row { display: flex; gap: 8px; }
+.aviso-local { max-width: 1272px; margin: 16px auto 0; display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: var(--radius); background: var(--warn-soft); }
+.aviso-local p { margin: 0; flex: 1; }
+.aviso-local .icon { color: var(--warn); }
+.sem-borda { border: 0; margin: 0; padding: 0; min-width: 0; }
+.sem-borda:disabled .input { opacity: 1; color: var(--text); background: var(--surface-2); }
+@media (max-width: 720px) {
+  .conta-btn span { display: none; }
+  .equipe li { grid-template-columns: 1fr; }
+  .eq-acoes { justify-content: flex-start; }
+  .aviso-local { margin: 12px 16px 0; flex-wrap: wrap; }
+}
+@media print { .conta, .aviso-local { display: none !important; } }
+
 /* evolução no resumo; BD% digitável na espirometria */
 .trend-title { margin: 8px 0 12px; }
 .trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
