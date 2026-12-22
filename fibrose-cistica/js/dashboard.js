@@ -197,11 +197,11 @@ const DICAS = [
   { t: 'Preencha o sexo no cadastro', x: 'Sem o sexo, o sistema não calcula os escores-Z (E/I, IMC, P/I). Na planilha ele fica na aba PeakFlow ("Sexo do paciente") e vem junto na importação. Ele também é usado no peak flow e na caminhada previstos.' },
   { t: 'Atalhos para ganhar tempo', x: 'Na lista de pacientes, "/" abre a busca. Nos formulários, Enter vai para o próximo campo (como na planilha) e Ctrl+Enter salva.' },
   { t: 'Valores digitados prevalecem', x: 'Se você digitar um escore-Z, o sistema mantém o seu valor. Quando o campo fica em branco, ele é calculado pela referência da OMS e aparece em itálico na tabela.' },
-  { t: 'Faça backup toda semana', x: 'Os dados ficam só neste navegador. Em "Dados e backup", baixe um backup protegido por senha e guarde em local seguro. A barra superior avisa quando há alterações sem backup.' },
+  { t: 'Faça backup toda semana', x: 'Em "Dados e backup", baixe um backup protegido por senha e guarde em local seguro. É a cópia que permite recuperar os dados se algo der errado. A barra superior avisa quando há alterações sem backup.' },
   { t: 'Visitas do modulador já vêm preenchidas', x: 'Peso, Z, VEF1, cultura e exames da visita são trazidos do registro mais próximo da data (até 6 meses). Basta registrar peso e espirometria no mesmo dia para que apareçam.' },
   { t: 'Relatório anual e pesquisa', x: 'O "Relatório anual" resume cada paciente no ano e exporta para Excel. Para pesquisa, exporte a base pseudonimizada em "Dados e backup": sai sem nome, prontuário e data de nascimento.' },
   { t: 'Reimportar atualiza o paciente', x: 'Ao importar de novo uma planilha de um paciente que já está cadastrado (mesmo nome e nascimento), o sistema atualiza em vez de duplicar: registros da mesma data são completados e o que só existe no sistema é mantido.' },
-  { t: 'Instale como aplicativo', x: 'No Chrome ou Edge, use "Instalar" na barra de endereços; no celular, "Adicionar à tela inicial". Depois de aberto uma vez, funciona sem internet.' },
+  { t: 'Instale como aplicativo', x: 'No Chrome ou Edge, use "Instalar" na barra de endereços; no celular, "Adicionar à tela inicial". O sistema passa a abrir em janela própria.' },
   { t: 'Imprima o resumo do paciente', x: 'O botão "Imprimir" na página do paciente gera um resumo de uma página (A4) com diagnóstico, medicamentos, exames e gráficos — útil para levar à consulta ou ao prontuário.' },
 ];
 

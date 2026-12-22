@@ -706,6 +706,7 @@ const SHEET_TYPES = ['antropometria', 'internamento', 'exacerbacao', 'erradicaca
 /**
  * Combina os registros da planilha com os que o paciente já tem no sistema.
  * merge: mesma seção e data = completa/atualiza; o que só existe no sistema fica.
+ * completar: como merge, mas o valor já existente prevalece.
  * replace: troca as seções da planilha; dinamometria e sentar/levantar ficam.
  * @returns {{ records, deleteIds }} records sem id são novos
  */
@@ -723,7 +724,7 @@ export function planRecords(existing, incoming, mode) {
     const i = list.findIndex((x) => r.type !== 'imagem' || norm(x.exame) === norm(r.exame));
     if (i < 0) return r;
     const [old] = list.splice(i, 1);
-    return { ...old, ...r };
+    return mode === 'completar' ? { ...r, ...old } : { ...old, ...r };
   });
   return { records, deleteIds: [] };
 }

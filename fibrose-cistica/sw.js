@@ -1,15 +1,17 @@
 // Service worker do Registro FC: funcionamento offline.
 // IMPORTANTE: ao publicar uma nova versão, altere VERSION para que os usuários recebam a atualização.
-const VERSION = 'registro-fc-v6';
+const VERSION = 'registro-fc-v7';
 const ASSETS = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/app.css',
   'js/app.js',
+  'js/auth.js',
   'js/backup.js',
   'js/calc.js',
   'js/charts.js',
+  'js/config.js',
   'js/dashboard.js',
   'js/db.js',
   'js/forms.js',
@@ -18,15 +20,18 @@ const ASSETS = [
   'js/login.js',
   'js/pages.js',
   'js/patient.js',
+  'js/remote.js',
   'js/report.js',
   'js/router.js',
   'js/schema.js',
+  'js/team.js',
   'js/ui.js',
   'js/xlsx-export.js',
   'js/xlsx-import.js',
   'vendor/preact-htm.module.js',
   'vendor/chart.umd.min.js',
   'vendor/exceljs.min.js',
+  'vendor/supabase.js',
   'icons/icon.svg',
   'icons/icon-180.png',
   'icons/icon-192.png',

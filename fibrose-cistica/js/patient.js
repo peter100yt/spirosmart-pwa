@@ -6,11 +6,12 @@ import {
   annualIndicators, plural, examControl, firstAndLastAnthro, sectionCount, pathogensLabel, yearOf, ageParts,
 } from './calc.js';
 import * as db from './db.js';
-import { Icon, openModal, toast, confirmDialog, Empty, downloadBlob, loadExcel, slug } from './ui.js';
+import { Icon, openModal, toast, tentar, confirmDialog, Empty, downloadBlob, loadExcel, slug } from './ui.js';
 import { RecordForm, PatientForm, QuickVisit } from './forms.js';
 import { LineChart } from './charts.js';
 import { buildPatientWorkbook, workbookBlob } from './xlsx-export.js';
 import { navigate } from './router.js';
+import { podeEditar } from './auth.js';
 
 export function GermChips({ keys, outro, max }) {
   if (!keys || !keys.length) return '';
@@ -28,11 +29,11 @@ function modLabel(p) {
 }
 
 export function openRecord(section, patient, record, initialDate) {
-  openModal((close) => html`<${RecordForm} section=${section} patient=${patient} record=${record} records=${db.patientRecords(patient.id)} close=${close} initialDate=${initialDate} />`, { size: section.layout ? 'lg' : 'md', guard: () => confirm('Fechar sem salvar?') });
+  openModal((close) => html`<${RecordForm} section=${section} patient=${patient} record=${record} records=${db.patientRecords(patient.id)} close=${close} initialDate=${initialDate} />`, { size: section.layout ? 'lg' : 'md', guard: () => !podeEditar() || confirm('Fechar sem salvar?') });
 }
 
 export function editPatient(patient, onSaved) {
-  openModal((close) => html`<${PatientForm} patient=${patient} close=${close} onSaved=${onSaved} />`, { size: 'lg', guard: () => confirm('Fechar sem salvar?') });
+  openModal((close) => html`<${PatientForm} patient=${patient} close=${close} onSaved=${onSaved} />`, { size: 'lg', guard: () => !podeEditar() || confirm('Fechar sem salvar?') });
 }
 
 function quickVisit(patient) {
@@ -52,13 +53,11 @@ async function exportPatient(patient, records) {
 async function removePatient(patient) {
   const ok = await confirmDialog({
     title: 'Excluir paciente',
-    message: `Todos os registros de ${patient.nome} serão apagados deste dispositivo. Essa ação não pode ser desfeita (a não ser por um backup).`,
+    message: `Todos os registros de ${patient.nome} serão apagados${db.store.remoto ? ' para toda a equipe' : ' deste dispositivo'}. Essa ação não pode ser desfeita (a não ser por um backup).`,
     confirm: 'Excluir paciente', danger: true, typeToConfirm: 'EXCLUIR',
   });
   if (!ok) return;
-  await db.deletePatient(patient.id);
-  navigate('/pacientes');
-  toast('Paciente excluído.');
+  if (await tentar(() => db.deletePatient(patient.id), 'Paciente excluído.')) navigate('/pacientes');
 }
 
 // ---------------------------------------------------------- cabeçalho ----
@@ -83,11 +82,11 @@ function Header({ patient, records }) {
         </div>
       </div>
       <div class="p-actions">
-        <button class="btn btn-primary" onClick=${() => quickVisit(patient)}><${Icon} name="clipboard" size=${17} /> Registrar consulta</button>
-        <button class="btn" onClick=${() => editPatient(patient)}><${Icon} name="edit" size=${16} /> Cadastro</button>
+        ${podeEditar() && html`<button class="btn btn-primary" onClick=${() => quickVisit(patient)}><${Icon} name="clipboard" size=${17} /> Registrar consulta</button>`}
+        ${podeEditar() && html`<button class="btn" onClick=${() => editPatient(patient)}><${Icon} name="edit" size=${16} /> Cadastro</button>`}
         <button class="btn" onClick=${() => exportPatient(patient, records)} title="Exportar ficha completa em Excel"><${Icon} name="download" size=${16} /> Excel</button>
         <button class="btn" onClick=${() => window.print()} title="Imprimir resumo"><${Icon} name="printer" size=${16} /><span class="hide-sm"> Imprimir</span></button>
-        <button class="icon-btn" onClick=${() => removePatient(patient)} title="Excluir paciente" aria-label="Excluir paciente"><${Icon} name="trash" /></button>
+        ${podeEditar() && html`<button class="icon-btn" onClick=${() => removePatient(patient)} title="Excluir paciente" aria-label="Excluir paciente"><${Icon} name="trash" /></button>`}
       </div>
     </div>
   </header>`;
@@ -296,7 +295,7 @@ function SectionTab({ section, patient, records }) {
   const many = section.fields.length > 8;
   if (!list.length) {
     return html`<${Empty} icon="file" title=${`Nenhum registro de ${section.label.toLowerCase()}`}>
-      <button class="btn btn-primary" onClick=${() => openRecord(section, patient)}><${Icon} name="plus" size=${16} /> Adicionar ${section.singular}</button>
+      ${podeEditar() && html`<button class="btn btn-primary" onClick=${() => openRecord(section, patient)}><${Icon} name="plus" size=${16} /> Adicionar ${section.singular}</button>`}
     </${Empty}>`;
   }
   return html`<div class="section-tab">
@@ -304,11 +303,11 @@ function SectionTab({ section, patient, records }) {
       <h2>${section.label} <span class="count">${list.length}</span></h2>
       <span class="spacer"></span>
       ${many && html`<label class="toggle"><input type="checkbox" checked=${showAll} onChange=${(e) => setShowAll(e.target.checked)} /> Todas as colunas</label>`}
-      <button class="btn btn-primary" onClick=${() => openRecord(section, patient)}><${Icon} name="plus" size=${16} /> Adicionar</button>
+      ${podeEditar() && html`<button class="btn btn-primary" onClick=${() => openRecord(section, patient)}><${Icon} name="plus" size=${16} /> Adicionar</button>`}
     </div>
     ${list.length > 1 && html`<${SectionCharts} section=${section} records=${list} patient=${patient} />`}
     <${RecordTable} section=${section} records=${list} patient=${patient} showAll=${showAll} />
-    <p class="hint">Clique em uma linha para editar. Os registros são ordenados automaticamente pela data (mais recente primeiro).</p>
+    <p class="hint">Clique em uma linha para ${podeEditar() ? 'editar' : 'ver os detalhes'}. Os registros são ordenados automaticamente pela data (mais recente primeiro).</p>
   </div>`;
 }
 
@@ -351,11 +350,11 @@ function InfectionTab({ patient, records, initial }) {
     <div class="toolbar">
       <h2>Infecção respiratória <span class="count">${all.length}</span></h2>
       <span class="spacer"></span>
-      <div class="menu-wrap">
+      ${podeEditar() && html`<div class="menu-wrap">
         <button class="btn btn-primary" aria-haspopup="menu" aria-expanded=${menu} onClick=${() => setMenu(!menu)}><${Icon} name="plus" size=${16} /> Adicionar</button>
         ${menu && html`<div class="menu-backdrop" onClick=${() => setMenu(false)}></div>
           <div class="menu" role="menu">${INFECCAO_TYPES.map((t) => html`<button role="menuitem" class="menu-item" onClick=${() => add(t)}><span class=${'ev-dot ' + INF_META[t].cls}></span>${INF_META[t].label}</button>`)}</div>`}
-      </div>
+      </div>`}
     </div>
     <div class="chips filter-row">
       ${chip('todos', 'Todos', all.length)}${INFECCAO_TYPES.map((t) => chip(t, { cultura: 'Culturas', exacerbacao: 'Exacerbações', erradicacao: 'Erradicações' }[t], n(t)))}
@@ -369,7 +368,7 @@ function InfectionTab({ patient, records, initial }) {
         <td class="details">${infDetails(r)}</td>
       </tr>`)}</tbody>
     </table></div>
-    <p class="hint">Clique em uma linha para editar. Culturas, exacerbações e erradicações aparecem juntas em ordem de data; use os filtros para ver só um tipo.</p>`
+    <p class="hint">Clique em uma linha para ${podeEditar() ? 'editar' : 'ver os detalhes'}. Culturas, exacerbações e erradicações aparecem juntas em ordem de data; use os filtros para ver só um tipo.</p>`
     : html`<${Empty} icon="file" title="Nenhum registro neste filtro"><p class="muted">Use "Adicionar" para registrar uma cultura, exacerbação ou erradicação.</p></${Empty}>`}
   </div>`;
 }
@@ -416,11 +415,11 @@ function TestesTab({ patient, records, initial }) {
     <div class="toolbar">
       <h2>Testes funcionais <span class="count">${all.length}</span></h2>
       <span class="spacer"></span>
-      <div class="menu-wrap">
+      ${podeEditar() && html`<div class="menu-wrap">
         <button class="btn btn-primary" aria-haspopup="menu" aria-expanded=${menu} onClick=${() => setMenu(!menu)}><${Icon} name="plus" size=${16} /> Adicionar</button>
         ${menu && html`<div class="menu-backdrop" onClick=${() => setMenu(false)}></div>
           <div class="menu" role="menu">${TESTES_TYPES.map((t) => html`<button role="menuitem" class="menu-item" onClick=${() => add(t)}><span class=${'ev-dot ' + TESTE_META[t].cls}></span>${TESTE_META[t].label}</button>`)}</div>`}
-      </div>
+      </div>`}
     </div>
     <div class="chips filter-row">
       ${chip('todos', 'Todos', all.length)}${TESTES_TYPES.map((t) => chip(t, TESTE_META[t].plural, n(t)))}
@@ -435,7 +434,7 @@ function TestesTab({ patient, records, initial }) {
         <td class="details">${testeDetails(r, patient)}</td>
       </tr>`)}</tbody>
     </table></div>
-    <p class="hint">Clique em uma linha para editar. Os testes aparecem juntos em ordem de data; use os filtros para ver um só.</p>`
+    <p class="hint">Clique em uma linha para ${podeEditar() ? 'editar' : 'ver os detalhes'}. Os testes aparecem juntos em ordem de data; use os filtros para ver um só.</p>`
     : html`<${Empty} icon="file" title=${all.length ? 'Nenhum registro neste filtro' : 'Nenhum teste funcional registrado'}><p class="muted">Use "Adicionar" para registrar peak flow, caminhada, dinamometria ou testes de sentar e levantar.</p></${Empty}>`}
   </div>`;
 }
@@ -447,7 +446,7 @@ function VisitsTab({ patient, records }) {
   if (!visits.length) {
     return html`<${Empty} icon="clipboard" title="Nenhuma visita de acompanhamento do modulador">
       <p class="muted">Registre a visita de elegibilidade (VE), a basal (V0) e as visitas seguintes. Peso, espirometria, cultura e exames são trazidos automaticamente dos registros mais próximos.</p>
-      <button class="btn btn-primary" onClick=${() => openRecord(section, patient)}><${Icon} name="plus" size=${16} /> Adicionar visita</button>
+      ${podeEditar() && html`<button class="btn btn-primary" onClick=${() => openRecord(section, patient)}><${Icon} name="plus" size=${16} /> Adicionar visita</button>`}
     </${Empty}>`;
   }
   const evo = (v) => (v === 'Melhorado' ? 'st-good' : v === 'Piorado' ? 'st-bad' : v === 'Inalterado' ? 'st-mid' : '');
@@ -468,7 +467,7 @@ function VisitsTab({ patient, records }) {
     <div class="toolbar">
       <h2>Acompanhamento do modulador <span class="count">${visits.length}</span></h2>
       <span class="spacer"></span>
-      <button class="btn btn-primary" onClick=${() => openRecord(section, patient)}><${Icon} name="plus" size=${16} /> Nova visita</button>
+      ${podeEditar() && html`<button class="btn btn-primary" onClick=${() => openRecord(section, patient)}><${Icon} name="plus" size=${16} /> Nova visita</button>`}
     </div>
     <div class="table-wrap"><table class="data matrix">
       <thead><tr><th class="sticky-col">Parâmetro</th>${visits.map((v) => html`<th class="visit-head"><button class="link-btn" onClick=${() => openRecord(section, patient, v)} title="Editar visita">${v.visita || '—'}<br/><small>${fmtDate(v.date)}</small></button></th>`)}</tr></thead>
@@ -488,7 +487,7 @@ function VisitsTab({ patient, records }) {
         </tr>`)}
       `)}</tbody>
     </table></div>
-    <p class="hint">Clique no cabeçalho de uma visita para editá-la. Valores vinculados vêm do registro mais próximo da data da visita (até 6 meses); passe o mouse para ver a data de origem.</p>
+    <p class="hint">Clique no cabeçalho de uma visita para ${podeEditar() ? 'editá-la' : 'ver os detalhes'}. Valores vinculados vêm do registro mais próximo da data da visita (até 6 meses); passe o mouse para ver a data de origem.</p>
   </div>`;
 }
 

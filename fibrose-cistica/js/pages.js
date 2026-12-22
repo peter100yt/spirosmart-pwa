@@ -5,13 +5,14 @@ import {
   fmtDate, fmtAge, fmtSince, lastActivity, ofType, computeRecord, todayISO, yearOf, has, fmtNum,
 } from './calc.js';
 import * as db from './db.js';
-import { Icon, openModal, toast, confirmDialog, promptPassword, Empty, downloadBlob, loadExcel } from './ui.js';
+import { Icon, openModal, toast, tentar, confirmDialog, promptPassword, Empty, downloadBlob, loadExcel } from './ui.js';
 import { GermChips, editPatient } from './patient.js';
 import { navigate } from './router.js';
 import { parseWorkbook, patientKey, loadWorkbook, planRecords } from './xlsx-import.js';
 import { buildDatabaseWorkbook, buildAnnualWorkbook, workbookBlob } from './xlsx-export.js';
 import { ANNUAL_COLUMNS, annualRow, cellText } from './report.js';
 import { makeBackup, readBackup } from './backup.js';
+import { podeEditar, ehAdmin } from './auth.js';
 
 const normName = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -65,7 +66,7 @@ function ImportDialog({ close }) {
       const records = plan.records.map((r) => ({ ...r, id: r.id || db.uid(), patientId: patient.id, createdAt: r.createdAt || now, updatedAt: now }));
       return { patient, records, deleteIds: plan.deleteIds };
     });
-    await db.bulkImport(batch);
+    if (!(await tentar(() => db.bulkImport(batch)))) { setBusy(false); return; }
     setBusy(false);
     close();
     toast(`${batch.length} paciente${batch.length > 1 ? 's' : ''} importado${batch.length > 1 ? 's' : ''} (${batch.reduce((s, b) => s + b.records.length, 0)} registros).`, { kind: 'ok', timeout: 7000 });
@@ -90,7 +91,7 @@ function ImportDialog({ close }) {
         <p><b>Arraste os arquivos aqui</b> ou</p>
         <button class="btn" disabled=${busy} onClick=${() => input.current.click()}>Escolher arquivos…</button>
         <input ref=${input} type="file" accept=".xlsx" multiple hidden onChange=${(e) => { addFiles(e.target.files); e.target.value = ''; }} />
-        <p class="muted small">Os arquivos são lidos somente neste dispositivo — nada é enviado pela internet.</p>
+        <p class="muted small">${db.store.remoto ? 'As planilhas são lidas neste computador, e os dados vão para o servidor da equipe.' : 'Os arquivos são lidos somente neste dispositivo — nada é enviado pela internet.'}</p>
       </div>
       ${busy && html`<p class="muted">Lendo planilhas…</p>`}
       ${items.length > 0 && html`<div class="import-list">${items.map((it, i) => html`<div class=${'import-item' + (it.action === 'skip' ? ' skipped' : '')} key=${i}>
@@ -168,13 +169,13 @@ export function PatientList() {
       <div class="welcome">
         <h1>Registro de pacientes com fibrose cística</h1>
         <p>Acompanhe dados clínicos, exames e o uso de moduladores de CFTR de todos os pacientes em um só lugar — com cálculo automático de idade, IMC, escores-Z da OMS, % do previsto e indicadores anuais.</p>
-        <div class="welcome-actions">
+        ${podeEditar() ? html`<div class="welcome-actions">
           <button class="btn btn-primary btn-lg" onClick=${openImport}><${Icon} name="upload" /> Importar planilhas existentes</button>
           <button class="btn btn-lg" onClick=${() => editPatient(null, (p) => navigate(`/p/${p.id}`))}><${Icon} name="plus" /> Cadastrar paciente</button>
-        </div>
+        </div>` : html`<p class="muted">Ainda não há pacientes. Quem tem perfil de editor pode importar as planilhas ou cadastrar.</p>`}
         <ul class="welcome-points">
           <li><${Icon} name="upload" size=${16} /> Importa vários arquivos .xlsx de uma vez (modelo atual, um por paciente).</li>
-          <li><${Icon} name="shield" size=${16} /><span>Os dados ficam somente neste dispositivo. Faça backups regulares em <a href="#/dados">Dados e backup</a>.</span></li>
+          <li><${Icon} name="shield" size=${16} /><span>${db.store.remoto ? 'Os dados ficam no servidor da equipe e só abrem com login.' : 'Os dados ficam somente neste dispositivo.'} Faça backups regulares em <a href="#/dados">Dados e backup</a>.</span></li>
           <li><${Icon} name="report" size=${16} /> Relatório anual consolidado e exportação para Excel para o GBEFC e pesquisas.</li>
         </ul>
       </div>
@@ -186,8 +187,8 @@ export function PatientList() {
     <div class="page-head">
       <div><h1>Pacientes</h1><p class="muted">${nAtivos} em acompanhamento · ${nMod} em uso de modulador</p></div>
       <div class="page-actions">
-        <button class="btn" onClick=${openImport}><${Icon} name="upload" size=${16} /> Importar planilhas</button>
-        <button class="btn btn-primary" onClick=${() => editPatient(null, (p) => navigate(`/p/${p.id}`))}><${Icon} name="plus" size=${16} /> Novo paciente</button>
+        ${podeEditar() && html`<button class="btn" onClick=${openImport}><${Icon} name="upload" size=${16} /> Importar planilhas</button>
+        <button class="btn btn-primary" onClick=${() => editPatient(null, (p) => navigate(`/p/${p.id}`))}><${Icon} name="plus" size=${16} /> Novo paciente</button>`}
       </div>
     </div>
     <div class="filters">
@@ -295,6 +296,7 @@ export function DataPage() {
   }, [db.store.rev]);
   const nP = db.store.patients.size, nR = db.store.records.size;
   const lastBackup = db.store.meta.lastBackup;
+  const { remoto } = db.store;
 
   const backup = async () => {
     const pw = await promptPassword({
@@ -339,43 +341,42 @@ export function DataPage() {
   };
 
   const wipe = async () => {
-    const ok = await confirmDialog({ title: 'Apagar todos os dados', message: `Isso apaga ${nP} pacientes e ${nR} registros deste dispositivo. Faça um backup antes.`, confirm: 'Apagar tudo', danger: true, typeToConfirm: 'APAGAR' });
+    const ok = await confirmDialog({ title: 'Apagar todos os dados', message: `Isso apaga ${nP} pacientes e ${nR} registros ${remoto ? 'para toda a equipe' : 'deste dispositivo'}. Faça um backup antes.`, confirm: 'Apagar tudo', danger: true, typeToConfirm: 'APAGAR' });
     if (!ok) return;
-    await db.bulkImport([], { replaceAll: true });
-    toast('Todos os dados foram apagados.');
+    await tentar(() => db.bulkImport([], { replaceAll: true }), 'Todos os dados foram apagados.');
   };
 
   const mb = (b) => (b / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   return html`<div class="page narrow">
-    <div class="page-head"><div><h1>Dados e backup</h1><p class="muted">${nP} paciente${nP === 1 ? '' : 's'} · ${nR} registro${nR === 1 ? '' : 's'} armazenados neste dispositivo.</p></div></div>
+    <div class="page-head"><div><h1>Dados e backup</h1><p class="muted">${nP} paciente${nP === 1 ? '' : 's'} · ${nR} registro${nR === 1 ? '' : 's'} ${remoto ? 'no servidor da equipe' : 'armazenados neste dispositivo'}.</p></div></div>
 
     <section class="card">
       <div class="card-head"><h3><${Icon} name="shield" size=${17} /> Backup</h3></div>
-      <p>Os dados ficam salvos apenas neste navegador. Gere um backup periodicamente (e antes de trocar de computador) e guarde-o em local seguro.</p>
-      <p class="muted small">Último backup: ${lastBackup ? `${new Date(lastBackup).toLocaleString('pt-BR')} (${fmtSince(new Date(lastBackup).toISOString().slice(0, 10))})` : 'nunca'}</p>
+      <p>${remoto ? 'Os dados ficam no servidor. O plano gratuito do Supabase não guarda cópias: baixe um backup periodicamente e guarde-o em local seguro.' : 'Os dados ficam salvos apenas neste navegador. Gere um backup periodicamente (e antes de trocar de computador) e guarde-o em local seguro.'}</p>
+      <p class="muted small">Último backup${remoto ? ' feito por você neste navegador' : ''}: ${lastBackup ? `${new Date(lastBackup).toLocaleString('pt-BR')} (${fmtSince(new Date(lastBackup).toISOString().slice(0, 10))})` : 'nunca'}</p>
       <div class="row-actions">
         <button class="btn btn-primary" onClick=${backup} disabled=${!nP}><${Icon} name="download" size=${16} /> Baixar backup</button>
       </div>
     </section>
 
-    <section class="card">
+    ${podeEditar() && html`<section class="card">
       <div class="card-head"><h3><${Icon} name="refresh" size=${17} /> Restaurar backup</h3></div>
-      <p>Use para transferir os dados para outro computador ou recuperar uma cópia.</p>
+      <p>${remoto ? 'Use para recuperar uma cópia.' : 'Use para transferir os dados para outro computador ou recuperar uma cópia.'}</p>
       <div class="seg" role="group" aria-label="Modo de restauração">
         <button type="button" class=${'seg-btn' + (mode === 'merge' ? ' on' : '')} aria-pressed=${mode === 'merge'} onClick=${() => setMode('merge')}>Mesclar com os dados atuais</button>
-        <button type="button" class=${'seg-btn' + (mode === 'replace' ? ' on' : '')} aria-pressed=${mode === 'replace'} onClick=${() => setMode('replace')}>Substituir tudo</button>
+        ${ehAdmin() && html`<button type="button" class=${'seg-btn' + (mode === 'replace' ? ' on' : '')} aria-pressed=${mode === 'replace'} onClick=${() => setMode('replace')}>Substituir tudo</button>`}
       </div>
       <div class="row-actions">
         <button class="btn" onClick=${() => fileRef.current.click()}><${Icon} name="upload" size=${16} /> Escolher arquivo de backup…</button>
         <input ref=${fileRef} type="file" accept=".json,application/json" hidden onChange=${(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); }} />
       </div>
-    </section>
+    </section>`}
 
-    <section class="card">
+    ${podeEditar() && html`<section class="card">
       <div class="card-head"><h3><${Icon} name="upload" size=${17} /> Importar planilhas Excel</h3></div>
       <p>Traga os pacientes das planilhas atuais (um arquivo por paciente). É possível selecionar vários arquivos de uma vez.</p>
       <div class="row-actions"><button class="btn" onClick=${openImport}><${Icon} name="file" size=${16} /> Importar planilhas…</button></div>
-    </section>
+    </section>`}
 
     <section class="card">
       <div class="card-head"><h3><${Icon} name="table" size=${17} /> Exportar base para pesquisa (Excel)</h3></div>
@@ -386,9 +387,9 @@ export function DataPage() {
 
     <section class="card">
       <div class="card-head"><h3><${Icon} name="db" size=${17} /> Armazenamento</h3></div>
-      <p class="small">${est ? `Uso: ${mb(est.usage || 0)} MB de ${mb(est.quota || 0)} MB disponíveis. ` : ''}${persisted === true ? 'Armazenamento persistente ativado (o navegador não apaga os dados automaticamente).' : persisted === false ? 'Armazenamento não persistente: o navegador pode limpar os dados se faltar espaço — mantenha backups.' : ''}</p>
-      <p class="muted small">Atenção: limpar os dados de navegação/cookies deste site apaga os registros. Os dados não são sincronizados entre dispositivos.</p>
-      <div class="row-actions"><button class="btn btn-ghost-danger" onClick=${wipe} disabled=${!nP && !nR}><${Icon} name="trash" size=${16} /> Apagar todos os dados</button></div>
+      ${remoto ? html`<p class="small">Os dados ficam no servidor da equipe e são carregados só depois do login. Nada de paciente fica gravado neste navegador.</p>` : html`<p class="small">${est ? `Uso: ${mb(est.usage || 0)} MB de ${mb(est.quota || 0)} MB disponíveis. ` : ''}${persisted === true ? 'Armazenamento persistente ativado (o navegador não apaga os dados automaticamente).' : persisted === false ? 'Armazenamento não persistente: o navegador pode limpar os dados se faltar espaço — mantenha backups.' : ''}</p>
+      <p class="muted small">Atenção: limpar os dados de navegação/cookies deste site apaga os registros. Os dados não são sincronizados entre dispositivos.</p>`}
+      ${ehAdmin() && html`<div class="row-actions"><button class="btn btn-ghost-danger" onClick=${wipe} disabled=${!nP && !nR}><${Icon} name="trash" size=${16} /> Apagar todos os dados</button></div>`}
     </section>
   </div>`;
 }

@@ -1,5 +1,5 @@
 // Formulários: registro de uma seção, cadastro do paciente, consulta rápida.
-import { html, useState, useMemo } from '../vendor/preact-htm.module.js';
+import { html, useState, useMemo, useRef } from '../vendor/preact-htm.module.js';
 import {
   SECTION_BY_TYPE, PATIENT_GROUPS, PATIENT_FIELDS, SPIRO_PARAMS, SPIRO_COLS, VISITAS,
   COMORBIDADES_SUGESTOES, PATOGENO_BY_KEY,
@@ -10,7 +10,8 @@ import {
 } from './calc.js';
 import { zscores } from './growth.js';
 import * as db from './db.js';
-import { Field, FieldShell, Control, Icon, toast, formKeyNav, useId, confirmDialog, segIsLong } from './ui.js';
+import { podeEditar } from './auth.js';
+import { Field, FieldShell, Control, Icon, toast, formKeyNav, useId, confirmDialog, segIsLong, tentar } from './ui.js';
 
 // ------------------------------------------------------ rascunho <-> registro ----
 const toStr = (v) => (typeof v === 'number' ? String(v).replace('.', ',') : v ?? '');
@@ -191,6 +192,7 @@ export function SectionFields({ section, draft, set, patient, records, hideDate,
 // ------------------------------------------------------------ registro ----
 export function RecordForm({ section, patient, record, records, close, initialDate }) {
   const isNew = !record;
+  const leitura = !podeEditar();
   const initial = useMemo(
     () => (record ? draftFrom(section.fields, record) : newRecordDraft(section, patient, records, initialDate)),
     [],
@@ -200,15 +202,25 @@ export function RecordForm({ section, patient, record, records, close, initialDa
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
 
+  const ocupado = useRef(false);
   const save = async (another) => {
+    if (leitura || ocupado.current) return;
     const { values, errors: errs } = valuesFrom(section.fields, draft);
     if (Object.keys(errs).length) { setErrors(errs); showFirstError(); return; }
     if (!hasContent(section.fields, values)) { setErrors({ _form: 'Preencha pelo menos um campo além da data.' }); return; }
     setSaving(true);
+    ocupado.current = true;
     const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== ''));
     if (clean.germes && !clean.germes.includes('outro')) delete clean.outroGerme;
-    const base = record ? { id: record.id, createdAt: record.createdAt } : {};
-    await db.saveRecord({ ...base, ...clean, type: section.type, patientId: patient.id });
+    const base = record ? { id: record.id, createdAt: record.createdAt, _v: record._v } : {};
+    try {
+      await db.saveRecord({ ...base, ...clean, type: section.type, patientId: patient.id });
+    } catch (e) {
+      ocupado.current = false;
+      setSaving(false); setErrors({ _form: e.message }); showFirstError();
+      return; // o que foi digitado continua no formulário
+    }
+    ocupado.current = false;
     setSaving(false);
     toast(isNew ? `${capitalize(section.singular)} registrada.` : 'Alterações salvas.', { kind: 'ok' });
     if (another) {
@@ -220,27 +232,30 @@ export function RecordForm({ section, patient, record, records, close, initialDa
   const remove = async () => {
     const ok = await confirmDialog({ title: 'Excluir registro', message: `Excluir ${section.singular} de ${fmtDate(record.date)}?`, confirm: 'Excluir', danger: true });
     if (!ok) return;
-    const old = await db.deleteRecord(record.id);
+    let old;
+    if (!(await tentar(async () => { old = await db.deleteRecord(record.id); }))) return;
     close();
-    toast('Registro excluído.', { action: 'Desfazer', onAction: () => db.saveRecord(old), timeout: 8000 });
+    toast('Registro excluído.', { action: 'Desfazer', onAction: () => tentar(() => db.saveRecord(old)), timeout: 8000 });
   };
 
   return html`<form class="modal-form" onSubmit=${(e) => { e.preventDefault(); save(false); }} onKeyDown=${(e) => formKeyNav(e, () => save(false))}>
     <div class="modal-head">
-      <div><h2>${isNew ? 'Novo registro' : 'Editar registro'} · ${section.label}</h2><p class="muted small">${patient.nome}</p></div>
+      <div><h2>${leitura ? 'Registro' : isNew ? 'Novo registro' : 'Editar registro'} · ${section.label}</h2><p class="muted small">${patient.nome}</p></div>
       <button type="button" class="icon-btn" aria-label="Fechar" onClick=${close}><${Icon} name="x" /></button>
     </div>
     <div class="modal-body">
-      <${SectionFields} section=${section} draft=${draft} set=${set} patient=${patient} records=${records} errors=${errors} autoFocusFirst=${true} />
+      <fieldset class="sem-borda" disabled=${leitura}><${SectionFields} section=${section} draft=${draft} set=${set} patient=${patient} records=${records} errors=${errors} autoFocusFirst=${!leitura} /></fieldset>
       ${errors._form && html`<p class="form-error">${errors._form}</p>`}
     </div>
     <div class="modal-foot">
+      ${leitura ? html`<span class="kbd-hint">Seu perfil permite apenas consultar.</span><span class="spacer"></span><button type="button" class="btn" onClick=${close}>Fechar</button>` : html`
       ${!isNew && html`<button type="button" class="btn btn-ghost-danger" onClick=${remove}><${Icon} name="trash" size=${16} /> Excluir</button>`}
       <span class="kbd-hint">Enter avança · Ctrl+Enter salva</span>
       <span class="spacer"></span>
       <button type="button" class="btn" onClick=${close}>Cancelar</button>
       ${isNew && html`<button type="button" class="btn" disabled=${saving} onClick=${() => save(true)}>Salvar e adicionar outro</button>`}
       <button type="submit" class="btn btn-primary" disabled=${saving}>Salvar</button>
+      `}
     </div>
   </form>`;
 }
@@ -271,12 +286,20 @@ export function PatientForm({ patient, close, onSaved }) {
   });
   const [errors, setErrors] = useState({});
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+  const [saving, setSaving] = useState(false);
+  const ocupado = useRef(false);
   const save = async () => {
+    if (ocupado.current) return;
     const { values, errors: errs } = valuesFrom(PATIENT_FIELDS, draft);
     if (Object.keys(errs).length) { setErrors(errs); showFirstError(); return; }
     const comorbidades = draft.comorbidades.map((c) => ({ patologia: c.patologia.trim(), medicamento: c.medicamento.trim() })).filter((c) => c.patologia || c.medicamento);
     const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== ''));
-    const saved = await db.savePatient({ ...(patient ? { id: patient.id, createdAt: patient.createdAt } : {}), ...clean, comorbidades });
+    let saved;
+    ocupado.current = true;
+    setSaving(true);
+    try {
+      saved = await db.savePatient({ ...(patient ? { id: patient.id, createdAt: patient.createdAt, _v: patient._v } : {}), ...clean, comorbidades });
+    } catch (e) { ocupado.current = false; setSaving(false); setErrors({ _form: e.message }); showFirstError(); return; }
     toast(isNew ? 'Paciente cadastrado.' : 'Cadastro atualizado.', { kind: 'ok' });
     close();
     onSaved?.(saved);
@@ -298,12 +321,13 @@ export function PatientForm({ patient, close, onSaved }) {
           </div>
         </fieldset>`)}
       </div>
+      ${errors._form && html`<p class="form-error">${errors._form}</p>`}
     </div>
     <div class="modal-foot">
       <span class="kbd-hint">Campos obrigatórios: nome e data de nascimento</span>
       <span class="spacer"></span>
       <button type="button" class="btn" onClick=${close}>Cancelar</button>
-      <button type="submit" class="btn btn-primary">${isNew ? 'Cadastrar' : 'Salvar'}</button>
+      <button type="submit" class="btn btn-primary" disabled=${saving}>${saving ? 'Salvando…' : isNew ? 'Cadastrar' : 'Salvar'}</button>
     </div>
   </form>`;
 }
@@ -322,7 +346,10 @@ export function QuickVisit({ patient, records, close }) {
   const toggle = (t) => setOn((s) => { const n = new Set(s); n.has(t) ? n.delete(t) : n.add(t); return n; });
   const setField = (t) => (k, v) => setDrafts((d) => ({ ...d, [t]: { ...d[t], [k]: v } }));
 
+  const [saving, setSaving] = useState(false);
+  const ocupado = useRef(false);
   const save = async () => {
+    if (ocupado.current) return;
     if (!isISODate(date)) { setErrors({ _date: 'Informe a data da consulta.' }); return; }
     const out = [], errs = {};
     const anthroVals = anthroOn ? valuesFrom(SECTION_BY_TYPE.antropometria.fields, drafts.antropometria).values : {};
@@ -344,7 +371,9 @@ export function QuickVisit({ patient, records, close }) {
     }
     if (Object.keys(errs).length) { setErrors(errs); showFirstError(); return; }
     if (!out.length) { setErrors({ _form: 'Nenhum dado preenchido.' }); return; }
-    await db.saveRecords(out);
+    ocupado.current = true;
+    setSaving(true);
+    try { await db.saveRecords(out); } catch (e) { ocupado.current = false; setSaving(false); setErrors({ _form: e.message }); showFirstError(); return; }
     toast(`Consulta de ${fmtDate(date)} registrada (${out.length} ${out.length === 1 ? 'seção' : 'seções'}).`, { kind: 'ok' });
     close();
   };
@@ -378,7 +407,7 @@ export function QuickVisit({ patient, records, close }) {
       <span class="kbd-hint">Seções em branco são ignoradas</span>
       <span class="spacer"></span>
       <button type="button" class="btn" onClick=${close}>Cancelar</button>
-      <button type="submit" class="btn btn-primary">Salvar consulta</button>
+      <button type="submit" class="btn btn-primary" disabled=${saving}>${saving ? 'Salvando…' : 'Salvar consulta'}</button>
     </div>
   </form>`;
 }

@@ -71,14 +71,49 @@ da faixa são trazidos e listados nos avisos. Os limites ficam em `js/schema.js`
 
 ## Onde ficam os dados — leia
 
-* Os dados ficam **somente no navegador do computador/celular em uso** (IndexedDB). Nada é
-  enviado para servidores. Outro computador ou outro navegador **não** vê os mesmos dados.
-* Limpar os dados de navegação do site apaga os registros. Por isso:
-  **faça backups regularmente** em *Dados e backup › Baixar backup* (a barra superior avisa
-  “Backup pendente”). O backup pode ser **protegido por senha** (criptografia AES-256).
-* Para levar os dados para outro computador: baixe o backup em um e use *Restaurar backup* no outro.
-* São dados sensíveis de saúde (LGPD): use em equipamento com senha de acesso e guarde os
-  arquivos de backup/exportação em local seguro.
+Depende de `js/config.js`:
+
+* **Em branco (sem login):** os dados ficam somente no navegador em uso (IndexedDB). Outro computador não vê
+  os mesmos dados, e limpar os dados do site apaga os registros. Qualquer pessoa com acesso ao navegador
+  abre o sistema.
+* **Preenchido (com login):** os dados ficam no Supabase da equipe e são carregados só depois do login.
+  Nada de paciente é gravado no navegador. É preciso internet.
+
+Nos dois casos, **faça backups regularmente** em *Dados e backup › Baixar backup* (com senha, AES-256).
+São dados sensíveis de saúde (LGPD): guarde backups e exportações em local seguro e combine com o
+serviço o uso do servidor em nuvem.
+
+## Login e equipe
+
+| Perfil | Pode |
+|---|---|
+| Administrador | tudo, inclusive convidar, mudar perfis, remover acessos, substituir ou apagar a base |
+| Editor | consultar, registrar, editar e excluir |
+| Só consulta | ver e exportar, sem alterar nada |
+
+* **Convidar:** *Equipe › Convidar* gera um link de uso único, enviado por WhatsApp ou e-mail; a pessoa cria a
+  própria senha. Quem esqueceu a senha recebe um "Link de nova senha" na mesma tela.
+* **Remover acesso** vale na hora, inclusive para quem está com o sistema aberto (em até 2 minutos).
+* Se duas pessoas editarem o mesmo registro, a segunda é avisada em vez de sobrescrever a primeira.
+* As permissões são aplicadas no banco (`supabase/schema.sql`), não só na tela. Exclusões podem ser
+  revertidas e toda alteração fica na tabela `auditoria` (quem, quando, antes e depois), visível ao administrador.
+
+### Ativar (uma vez)
+
+1. Em [supabase.com](https://supabase.com), crie a conta e um projeto na região **South America (São Paulo)**.
+2. *SQL Editor*: cole e rode todo o `supabase/schema.sql`.
+3. *Edge Functions*: crie a função `equipe` com o conteúdo de `supabase/functions/equipe/index.ts` e
+   **desligue** "Verify JWT" (a própria função confere quem chama).
+4. *Authentication*: desligue "Allow new users to sign up", use senha mínima de 10 caracteres e, se quiser que
+   os links de convite durem um dia, aumente "Email OTP Expiration" para 86400.
+5. *Authentication › Users › Add user*: crie o primeiro administrador (e-mail, senha e "Auto Confirm").
+   Depois, no SQL Editor: `select public.definir_admin('email', 'Nome');`
+6. Copie a URL do projeto e a chave **publicável** (*Settings › API Keys*) para `js/config.js`, suba `VERSION`
+   em `sw.js` e publique. Essas duas informações são públicas; a chave `secret`/`service_role` **nunca** vai aqui.
+7. Entre como administrador em cada computador que já tinha pacientes e clique em **Enviar para o servidor**.
+
+O plano gratuito pausa projetos sem uso por cerca de uma semana (basta reativar no painel) e não guarda
+cópias de segurança: mantenha os backups.
 
 ## Publicação / atualização
 
@@ -94,13 +129,16 @@ index.html, sw.js, manifest.webmanifest, css/app.css, icons/
 js/schema.js        campos de todas as seções (formulários, tabelas, exportação saem daqui)
 js/calc.js          idade, IMC, % previsto, indicadores anuais, “registro mais próximo”
 js/growth.js        escores-Z OMS  (tabelas em js/growth-data.js, geradas por tools/build-growth-data.py)
-js/db.js            armazenamento local (IndexedDB)
+js/db.js            dados em memória, gravados no servidor ou no IndexedDB
 js/xlsx-import.js   leitura das planilhas no modelo atual
 js/xlsx-export.js   exportações Excel;  js/backup.js  backup JSON (com senha opcional)
 js/dashboard.js     painel (regras de atenção e indicadores)
-js/login.js         página de login em #/login (só visual: ainda não há autenticação)
+js/config.js        endereço do servidor (em branco = sem login)
+js/auth.js          login, sessão e permissões;  js/remote.js  dados no servidor
+js/login.js         telas de login e de criação de senha;  js/team.js  equipe e conta
+supabase/           banco de dados (schema.sql) e função de convites
 js/app.js, pages.js, patient.js, forms.js, charts.js, ui.js, router.js   interface
-vendor/             Preact + htm, Chart.js, ExcelJS (licenças MIT/Apache na mesma pasta)
+vendor/             Preact + htm, Chart.js, ExcelJS, supabase-js (licenças MIT/Apache na mesma pasta)
 ```
 
 Tabelas de crescimento: Organização Mundial da Saúde — WHO Child Growth Standards (2006) e

@@ -12,6 +12,7 @@ const P = {
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   x: 'M18 6L6 18M6 6l12 12',
   users: 'M9 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM2 21v-1a6 6 0 0 1 12 0v1M16 4.5a4 4 0 0 1 0 7M22 21v-1a6 6 0 0 0-4-5.6',
+  user: 'M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM4 21v-1a8 8 0 0 1 16 0v1',
   report: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6',
   db: 'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
   file: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6',
@@ -52,6 +53,9 @@ export function openModal(render, opts = {}) {
   return close;
 }
 
+/** fecha tudo sem perguntar (ao sair do sistema) */
+export function closeAllModals() { ui.modals = []; ui.toasts = []; emitUI(); }
+
 let toastSeq = 0;
 export function toast(message, { action, onAction, kind = 'info', timeout = 4500 } = {}) {
   const id = ++toastSeq;
@@ -60,6 +64,19 @@ export function toast(message, { action, onAction, kind = 'info', timeout = 4500
   emitUI();
   if (timeout) setTimeout(remove, timeout);
   return remove;
+}
+
+/** executa uma gravação; em caso de falha mostra o motivo e devolve false */
+export async function tentar(fn, sucesso) {
+  try {
+    await fn();
+    if (sucesso) toast(sucesso, { kind: 'ok' });
+    return true;
+  } catch (e) {
+    console.error(e);
+    toast(e.message, { kind: 'error', timeout: 9000 });
+    return false;
+  }
 }
 
 export function confirmDialog({ title, message, confirm = 'Confirmar', danger = false, typeToConfirm }) {
