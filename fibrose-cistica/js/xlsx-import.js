@@ -1,7 +1,7 @@
 // Importação das planilhas no modelo atual (um arquivo .xlsx por paciente).
 // Recebe um Workbook do ExcelJS e devolve { patient, records, warnings }.
-import { parseNum, parseVal, isISODate, ageYears } from './calc.js';
-import { SPIRO_PARAMS, EXAMES_IMAGEM, MODULADORES } from './schema.js';
+import { parseNum, parseVal, isISODate, ageYears, fieldError, fmtDate, fmtNum } from './calc.js';
+import { SPIRO_PARAMS, EXAMES_IMAGEM, MODULADORES, SECTION_BY_TYPE, PATIENT_FIELDS } from './schema.js';
 
 const norm = (s) =>
   String(s ?? '')
@@ -125,6 +125,13 @@ const simNao = (v) => {
   if (n === 'NAO' || n === 'N') return 'Não';
   return String(v).trim();
 };
+/** suplemento da visita: Não, Oral, Ggt (gastrostomia), Ambos */
+const suplementoVisita = (v) => {
+  const n = norm(v);
+  if (!n) return null;
+  if (/^(GGT|GTT|GASTRO)/.test(n)) return 'Ggt';
+  return n === 'NAO' ? 'Não' : capital(v);
+};
 const capital = (v) => {
   const s = str(v);
   if (!s) return null;
@@ -195,7 +202,8 @@ function parseDados(ws, P, warn) {
     const row = ws.getRow(r);
     for (let c = 1; c <= 4 && !nome; c++) {
       const v = input(row.getCell(c));
-      if (typeof v === 'string' && v.length > 3 && !/MEDICAMENTO|CULTURA/i.test(v)) nome = v;
+      // "[NOME DO PACIENTE]" é o texto do modelo em branco, não um nome
+      if (typeof v === 'string' && v.length > 3 && !/^\[.*\]$/.test(v) && !/MEDICAMENTO|CULTURA/i.test(v)) nome = v;
     }
   }
   if (nome) P.nome = nome.replace(/\s+/g, ' ').trim();
@@ -219,8 +227,12 @@ function parseDados(ws, P, warn) {
 
   const diag = at(/^DIAGNOSTICO/, { maxCol: 5 });
   if (diag) {
-    if (/TARDIO|CLINIC/.test(norm(diag.text))) P.diagForma = 'Diagnóstico tardio';
-    else if (/TRIAGEM|NEONATAL|PEZINHO/.test(norm(diag.text))) P.diagForma = 'Triagem neonatal';
+    // o modelo atual traz "DIAGNÓSTICO TNN/TARDIO"; só há informação se restar uma das opções
+    const tardio = /TARDIO|CLINIC/.test(norm(diag.text));
+    const tnn = /\bTNN\b|TRIAGEM|NEONATAL|PEZINHO/.test(norm(diag.text));
+    if (tardio && !tnn) P.diagForma = 'Diagnóstico tardio';
+    else if (tnn && !tardio) P.diagForma = 'Triagem neonatal';
+    else if (tnn && tardio) P._diagIndefinido = true;
     const d = at(/^DATA/, { minRow: diag.r + 1, maxRow: diag.r + 2, maxCol: diag.c + 1 });
     if (d) P.diagData = toISO(rightOf(ws, d));
   }
@@ -441,7 +453,11 @@ function parseExacErrad(ws, out) {
       if (p) { const { germes, outro } = parsePathogens(p); rec.germes = germes; if (outro) rec.obs = `Patógeno: ${outro}`; }
       if (g(er.atb)) rec.antibiotico = str(g(er.atb));
       const dd = g(er.dias);
-      if (dd !== null) rec.duracao = typeof dd === 'number' ? `${dd} dias` : str(dd);
+      if (typeof dd === 'number') rec.dias = dd;
+      else if (dd !== null) {
+        const m = String(dd).match(/^\s*(\d{1,3})\s*(dias?)?\s*$/i);
+        if (m) rec.dias = Number(m[1]); else rec.duracao = str(dd);
+      }
       if (g(er.obs)) rec.obs = [rec.obs, str(g(er.obs))].filter(Boolean).join(' — ');
       out.push(rec); nEr++;
     }
@@ -505,7 +521,7 @@ function parseModulador(ws, out) {
   return parseTable(ws, specs, [/^DATA$/, /^CATEGORIA|^VISITA/], {
     visita: (v) => str(v)?.toUpperCase(),
     dose: (v) => (typeof v === 'number' ? `${v}mg` : str(v)),
-    creon, suplemento: capital, salina,
+    creon, suplemento: suplementoVisita, salina,
     alfadornase: sn, ci: sn, laba: sn, tob: sn, coli: sn, ibp: sn, oftalmo: sn, exacerbacao: sn, erradicacao: sn,
     tosse: evolucao, expectoracao: evolucao, dispneia: evolucao,
   }, 'modulador', out);
@@ -526,7 +542,7 @@ function parseFuncao(ws, out) {
   }
   if (!groupRow || !headRow) return 0;
   const gcol = (re) => groupRow.texts.find((x) => re.test(x.t))?.c;
-  const groups = { lin: gcol(/^LIN$/), prev: gcol(/^PREV/), pre: gcol(/^BEST$|^PRE$|^MELHOR/), pos: gcol(/^POS$/) };
+  const groups = { lin: gcol(/^LIN$/), prev: gcol(/^PREV/), pre: gcol(/^BEST$|^PRE$|^MELHOR/), pos: gcol(/^POS$/), bd: gcol(/^BD%?$/) };
   const hc = (re) => headRow.texts.find((x) => re.test(x.t))?.c;
   const cols = { date: hc(/^DATA$/), peso: hc(/^PESO/), estatura: hc(/^ESTATURA/) };
   let n = 0;
@@ -568,12 +584,16 @@ function parsePeakCaminhada(ws, out, P) {
   const pf = { date: dataCols[0], altura: f(A, /^ALTURA/), sexo: f(A, /^SEXO/), pfe: f(A, /^PFEMEDIDO|^PFE\(?L|^PFE$/), prev: f(A, /^PFEPREVISTO/), obs: f(A, /^OBS/) };
   const cw = { date: dataCols[1], sexo: f(B, /^SEXO/), dist: f(B, /^DISTANCIAPERCORRIDA|^DISTANCIA$/), pred: f(B, /^DISTANCIAPREDITA/), obs: f(B, /^OBS/) };
   let nPf = 0, nCw = 0;
+  // modelo atual: sexo do paciente numa célula única (M/F), abaixo do rótulo
+  const rotuloSexo = findCell(ws, /^SEXO DO PACIENTE/, { maxRow: 6 });
+  const sexoUnico = rotuloSexo ? input(ws.getRow(rotuloSexo.r + 1).getCell(rotuloSexo.c)) ?? rightOf(ws, rotuloSexo) : null;
   const sexo = (v) => {
     if (v === null) return;
     const n = norm(v);
     const s = n === '1' || n.startsWith('M') ? 'M' : n === '0' || n.startsWith('F') ? 'F' : null;
     if (s && !P.sexo) P.sexo = s;
   };
+  sexo(sexoUnico);
   rowsAfter(ws, h.r, (row) => {
     const g = (c) => (c ? input(row.getCell(c)) : null);
     const d1 = toISO(g(pf.date));
@@ -610,7 +630,8 @@ export function parseWorkbook(wb, fileName = '') {
   const dados = sheet(wb, /^DADOS/) || wb.worksheets[0];
   let first = null;
   if (dados) first = parseDados(dados, P, warn);
-  if (!P.nome && fileName) P.nome = fileName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+  const semNome = !P.nome;
+  if (semNome && fileName) P.nome = fileName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
 
   const run = (re, fn, label) => {
     const ws = sheet(wb, re);
@@ -643,12 +664,68 @@ export function parseWorkbook(wb, fileName = '') {
   }
 
   for (const r of records) counts[r.type] = (counts[r.type] || 0) + 1;
+  // modelo em branco (sem nome, nascimento nem registros): nada a importar
+  const blank = semNome && !P.dataNascimento && !records.length;
+  if (blank) return { patient: P, records, warnings: ['Planilha em branco: é o modelo, sem dados de paciente.'], counts, fileName, blank };
+  if (semNome) warn('Nome do paciente não preenchido na aba DADOS; foi usado o nome do arquivo.');
+  if (P._diagIndefinido) {
+    delete P._diagIndefinido;
+    warn('Forma de diagnóstico não definida (o título está "TNN/TARDIO"): escolha no cadastro.');
+  }
   if (!P.dataNascimento) warn('Data de nascimento não encontrada.');
-  if (!P.sexo) warn('Sexo não informado na planilha — preencha no cadastro para o cálculo automático dos escores-Z.');
+  if (!P.sexo) warn('Sexo não informado (aba PeakFlow, "Sexo do paciente") — preencha no cadastro para calcular escores-Z, peak flow e caminhada previstos.');
+  for (const m of outOfRange(P, records)) warn(m);
   if (!P.comorbidades.length) delete P.comorbidades;
   if (!P.situacao) P.situacao = 'Em acompanhamento';
   for (const k of Object.keys(P)) if (P[k] === null || P[k] === undefined || P[k] === '') delete P[k];
   return { patient: P, records, warnings, counts, fileName };
+}
+
+/** valores fora das regras de validação da planilha (são importados, mas avisados) */
+function outOfRange(P, records) {
+  const msgs = [];
+  const show = (v) => (typeof v === 'number' ? fmtNum(v) : fmtDate(v));
+  for (const f of PATIENT_FIELDS) {
+    const e = fieldError(f, P[f.key], P);
+    if (e) msgs.push(`Cadastro — ${f.label}: ${show(P[f.key])}. ${e}.`);
+  }
+  for (const r of records) {
+    const s = SECTION_BY_TYPE[r.type];
+    for (const f of s.fields) {
+      const e = fieldError(f, r[f.key], r);
+      if (e) msgs.push(`${s.label} de ${fmtDate(r.date)} — ${f.label}: ${show(r[f.key])}. ${e}.`);
+    }
+  }
+  const max = 6;
+  return msgs.length > max ? [...msgs.slice(0, max), `Mais ${msgs.length - max} valores fora da faixa esperada.`] : msgs;
+}
+
+// seções que existem na planilha (as demais só existem no sistema)
+const SHEET_TYPES = ['antropometria', 'internamento', 'exacerbacao', 'erradicacao', 'laboratorio', 'cultura', 'imagem', 'modulador', 'funcao', 'peakflow', 'caminhada'];
+
+/**
+ * Combina os registros da planilha com os que o paciente já tem no sistema.
+ * merge: mesma seção e data = completa/atualiza; o que só existe no sistema fica.
+ * replace: troca as seções da planilha; dinamometria e sentar/levantar ficam.
+ * @returns {{ records, deleteIds }} records sem id são novos
+ */
+export function planRecords(existing, incoming, mode) {
+  if (mode === 'replace') return { records: incoming, deleteIds: existing.filter((r) => SHEET_TYPES.includes(r.type)).map((r) => r.id) };
+  const pool = new Map();
+  for (const r of existing) {
+    const k = `${r.type}|${r.date}`;
+    if (!pool.has(k)) pool.set(k, []);
+    pool.get(k).push(r);
+  }
+  const records = incoming.map((r) => {
+    const list = pool.get(`${r.type}|${r.date}`) || [];
+    // dois exames diferentes na mesma data não são o mesmo registro
+    const i = list.findIndex((x) => r.type !== 'imagem' || norm(x.exame) === norm(r.exame));
+    if (i < 0) return r;
+    const [old] = list.splice(i, 1);
+    return { ...old, ...r };
+  });
+  return { records, deleteIds: [] };
 }
 
 export function patientKey(p) {

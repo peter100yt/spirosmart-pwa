@@ -8,7 +8,7 @@ import * as db from './db.js';
 import { Icon, openModal, toast, confirmDialog, promptPassword, Empty, downloadBlob, loadExcel } from './ui.js';
 import { GermChips, editPatient } from './patient.js';
 import { navigate } from './router.js';
-import { parseWorkbook, patientKey, loadWorkbook } from './xlsx-import.js';
+import { parseWorkbook, patientKey, loadWorkbook, planRecords } from './xlsx-import.js';
 import { buildDatabaseWorkbook, buildAnnualWorkbook, workbookBlob } from './xlsx-export.js';
 import { ANNUAL_COLUMNS, annualRow, cellText } from './report.js';
 import { makeBackup, readBackup } from './backup.js';
@@ -39,7 +39,8 @@ function ImportDialog({ close }) {
           const wb = await loadWorkbook(ExcelJS, await file.arrayBuffer());
           const res = parseWorkbook(wb, file.name);
           const match = existing.get(patientKey(res.patient)) || out.concat(items).find((x) => x.res && patientKey(x.res.patient) === patientKey(res.patient))?.match;
-          out.push({ file: file.name, res, match, action: match ? 'update' : 'new' });
+          if (res.blank) out.push({ file: file.name, error: res.warnings[0], action: 'skip' });
+          else out.push({ file: file.name, res, match, action: match ? 'merge' : 'new' });
         } catch (e) {
           out.push({ file: file.name, error: e.message || String(e), action: 'skip' });
         }
@@ -57,10 +58,12 @@ function ImportDialog({ close }) {
     setBusy(true);
     const now = Date.now();
     const batch = todo.map((it, idx) => {
-      const base = it.action === 'update' && it.match ? it.match : null;
+      const base = it.action !== 'new' && it.match ? it.match : null;
       const patient = { ...(base ? { ...base } : {}), ...it.res.patient, id: base?.id || db.uid(), createdAt: base?.createdAt || now + idx, updatedAt: now };
-      const records = it.res.records.map((r) => ({ ...r, id: db.uid(), patientId: patient.id, createdAt: now, updatedAt: now }));
-      return { patient, records, replaceRecords: !!base };
+      if (base?.situacao) patient.situacao = base.situacao; // a planilha não traz a situação
+      const plan = base ? planRecords(db.patientRecords(base.id), it.res.records, it.action) : { records: it.res.records, deleteIds: [] };
+      const records = plan.records.map((r) => ({ ...r, id: r.id || db.uid(), patientId: patient.id, createdAt: r.createdAt || now, updatedAt: now }));
+      return { patient, records, deleteIds: plan.deleteIds };
     });
     await db.bulkImport(batch);
     setBusy(false);
@@ -94,13 +97,14 @@ function ImportDialog({ close }) {
         <div class="import-main">
           <div><b>${it.res?.patient.nome || it.file}</b> ${it.res?.patient.dataNascimento && html`<span class="muted small">nasc. ${fmtDate(it.res.patient.dataNascimento)}</span>`}</div>
           <div class="muted small">${it.file}</div>
-          ${it.error && html`<p class="form-error">Não foi possível ler: ${it.error}</p>`}
+          ${it.error && html`<p class="form-error">Não importado: ${it.error}</p>`}
           ${it.res && html`<p class="small">${Object.entries(it.res.counts).map(([k, n]) => `${n} ${lbl(k, n)}`).join(' · ') || 'Sem registros nas abas'}</p>`}
           ${it.res?.warnings.length > 0 && html`<ul class="warn-list">${it.res.warnings.map((w) => html`<li><${Icon} name="alert" size=${13} /> ${w}</li>`)}</ul>`}
         </div>
         ${it.res && html`<select class="input input-sm" aria-label="Ação" value=${it.action} onChange=${(e) => setAction(i, e.target.value)}>
-          ${it.match && html`<option value="update">Atualizar paciente existente (substitui registros)</option>`}
-          <option value="new">${it.match ? 'Importar como novo paciente' : 'Importar como novo paciente'}</option>
+          ${it.match && html`<option value="merge">Atualizar paciente (mantém o que só está no sistema)</option>
+          <option value="replace">Substituir registros pelos da planilha</option>`}
+          <option value="new">Importar como novo paciente</option>
           <option value="skip">Ignorar</option>
         </select>`}
       </div>`)}</div>`}

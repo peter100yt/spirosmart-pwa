@@ -478,3 +478,10 @@ table.data td.details .ellipsis { max-width: 360px; }
 .guide table.mini td { text-align: left; }
 @media (max-width: 720px) { .alert-list > li { grid-template-columns: 1fr; } .kpi-v { font-size: 24px; } }
 @media print { .dash .page-actions { display: none !important; } }
+
+/* evolução no resumo; BD% digitável na espirometria */
+.trend-title { margin: 8px 0 12px; }
+.trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.spiro td.bd { min-width: 78px; }
+.spiro td.bd .input::placeholder { color: var(--text-2); font-style: italic; }
+@media print { .trend-grid { grid-template-columns: 1fr 1fr 1fr; gap: 10px; } }

@@ -104,6 +104,24 @@ const r0 = (x) => Math.round(x);
 const has = (v) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length);
 export { has };
 
+// ------------------------------------------------------------ validação ----
+/** regra da planilha violada pelo valor (texto da mensagem) ou null */
+export function fieldError(f, v, all = {}) {
+  if (!has(v)) return null;
+  if (f.type === 'date') {
+    if (!isISODate(v)) return 'Data inválida';
+    if (f.noFuture && dayNum(v) > dayNum(todayISO()) + 1) return 'Datas futuras não são aceitas';
+    if (f.notBefore && isISODate(all[f.notBefore]) && v < all[f.notBefore]) return 'Deve ser igual ou posterior à data de admissão';
+    return null;
+  }
+  if (typeof v !== 'number') return null;
+  const lo = f.min !== undefined && v < f.min, hi = f.max !== undefined && v > f.max;
+  if (!lo && !hi) return null;
+  if (f.rangeMsg) return f.rangeMsg;
+  const u = f.unit ? ` ${f.unit}` : '';
+  return f.max === undefined ? `Deve ser igual ou maior que ${f.min}` : `Deve estar entre ${f.min} e ${f.max}${u}`;
+}
+
 // --------------------------------------------------- campos calculados ----
 export function computeRecord(rec, patient) {
   const out = {};
@@ -124,7 +142,9 @@ export function computeRecord(rec, patient) {
         const prev = rec[`${p.k}_prev`], pre = rec[`${p.k}_pre`], pos = rec[`${p.k}_pos`];
         if (prev > 0 && has(pre)) out[`${p.k}_ppre`] = r0((pre / prev) * 100);
         if (prev > 0 && has(pos)) out[`${p.k}_ppos`] = r0((pos / prev) * 100);
-        if (pre > 0 && has(pos)) out[`${p.k}_bd`] = r1(((pos - pre) / pre) * 100);
+        // BD% digitado (coluna BD% da planilha) prevalece sobre o calculado
+        if (has(rec[`${p.k}_bd`])) out[`${p.k}_bd`] = rec[`${p.k}_bd`];
+        else if (pre > 0 && has(pos)) out[`${p.k}_bd`] = r1(((pos - pre) / pre) * 100);
       }
       break;
     case 'internamento':
@@ -134,9 +154,19 @@ export function computeRecord(rec, patient) {
         if (d > 0) out.diasInternacao = d;
       }
       break;
-    case 'peakflow':
-      if (rec.pfe > 0 && rec.pfePrev > 0) out.pfePct = r0((rec.pfe / rec.pfePrev) * 100);
+    case 'peakflow': {
+      // previsto digitado ou pelas equações da planilha (altura em cm)
+      let pred = rec.pfePrev;
+      if (!(pred > 0) && rec.altura > 0) {
+        if (patient?.sexo === 'M') pred = 5.3 * rec.altura - 433;
+        else if (patient?.sexo === 'F') pred = 4.4 * rec.altura - 324;
+      }
+      if (pred > 0) {
+        out.pfePredito = r0(pred);
+        if (rec.pfe > 0) out.pfePct = r0((rec.pfe / pred) * 100);
+      }
       break;
+    }
     case 'tsl1min':
       if (rec.repeticoes > 0 && rec.repPrev > 0) out.tslPct = r0((rec.repeticoes / rec.repPrev) * 100);
       break;

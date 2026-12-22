@@ -121,9 +121,9 @@ export function buildDatabaseWorkbook(ExcelJS, { patients, recordsOf, pseudonymi
     // calculados
     const computedKeys = [];
     if (s.type === 'antropometria') computedKeys.push('imc');
-    if (s.type === 'funcao') for (const k of Object.keys(COMPUTED_LABELS)) if (/_(ppre|ppos|bd)$/.test(k)) computedKeys.push(k);
+    if (s.type === 'funcao') for (const k of Object.keys(COMPUTED_LABELS)) if (/_(ppre|ppos)$/.test(k)) computedKeys.push(k);
     if (s.type === 'internamento') computedKeys.push('diasInternacao');
-    if (s.type === 'peakflow') computedKeys.push('pfePct');
+    if (s.type === 'peakflow') computedKeys.push('pfePredito', 'pfePct');
     if (s.type === 'caminhada') computedKeys.push('distPredita', 'distPct');
     if (s.type === 'tsl1min') computedKeys.push('tslPct');
     for (const k of computedKeys) {
@@ -149,6 +149,7 @@ export function buildDatabaseWorkbook(ExcelJS, { patients, recordsOf, pseudonymi
           }
         }
         for (const k of computedKeys) row[k] = c[k] ?? null;
+        if (s.type === 'funcao') for (const f of s.fields) if (f.grid?.col === 'bd') row[f.key] = c[f.key] ?? null; // digitado ou calculado
         if (s.type === 'antropometria') {
           let calc = false, typed = false;
           for (const k of ['zpi', 'zei', 'zimc', 'zpa']) {

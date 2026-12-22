@@ -55,6 +55,11 @@ export const VISITAS = ['VE', 'V0', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'V7', 'V
 
 const CREON = ['Não', '<5.000', '5-10.000', '>10.000'];
 const SUPLEMENTO = ['Não', 'Oral', 'Gastro', 'Sonda'];
+// na aba Modulador da planilha a lista é outra (Ggt = gastrostomia)
+const SUPLEMENTO_VISITA = ['Não', 'Oral', 'Ggt', 'Ambos'];
+export const ANTIBIOTICOS = ['Ciprofloxacino', 'Clavulin', 'Bactrim', 'Tobramicina', 'Colimicina', 'Cipro + Tobi', 'Cipro + Coli'];
+export const MOTIVO_EXACERBACAO = 'Exacerbação pulmonar';
+export const MOTIVOS_INTERNAMENTO = [MOTIVO_EXACERBACAO, 'Desidratação/Distúrbio metabólico', 'Condição gastrointestinal', 'Cirurgia', 'Outras causas'];
 
 // ---------------------------------------------------------------------------
 // Paciente
@@ -66,7 +71,7 @@ export const PATIENT_GROUPS = [
       { key: 'nome', label: 'Nome completo', type: 'text', required: true, wide: true },
       { key: 'prontuario', label: 'Prontuário / registro', type: 'text' },
       { key: 'sexo', label: 'Sexo', type: 'seg', options: [{ v: 'M', label: 'Masculino' }, { v: 'F', label: 'Feminino' }] },
-      { key: 'dataNascimento', label: 'Data de nascimento', type: 'date', required: true },
+      { key: 'dataNascimento', label: 'Data de nascimento', type: 'date', required: true, noFuture: true },
       { key: 'naturalidade', label: 'Naturalidade', type: 'text' },
       { key: 'centro', label: 'Centro de seguimento', type: 'combo', suggestions: ['SRFC HEOM'] },
       { key: 'situacao', label: 'Situação', type: 'select', options: ['Em acompanhamento', 'Transferido', 'Perda de seguimento', 'Transplantado', 'Óbito'] },
@@ -75,14 +80,14 @@ export const PATIENT_GROUPS = [
   {
     title: 'Diagnóstico',
     fields: [
-      { key: 'diagForma', label: 'Forma de diagnóstico', type: 'seg', options: ['Triagem neonatal', 'Diagnóstico tardio'] },
-      { key: 'diagData', label: 'Data do diagnóstico', type: 'date' },
-      { key: 'suorData', label: 'Teste do suor — data', type: 'date' },
-      { key: 'suorValor', label: 'Teste do suor — cloreto', unit: 'mmol/L', type: 'num' },
-      { key: 'irt1', label: '1ª IRT', unit: 'ng/mL', type: 'num' },
-      { key: 'irt1Data', label: '1ª IRT — data', type: 'date' },
-      { key: 'irt2', label: '2ª IRT', unit: 'ng/mL', type: 'num' },
-      { key: 'irt2Data', label: '2ª IRT — data', type: 'date' },
+      { key: 'diagForma', label: 'Forma de diagnóstico', type: 'seg', options: [{ v: 'Triagem neonatal', label: 'Triagem neonatal (TNN)' }, { v: 'Diagnóstico tardio', label: 'Tardio' }] },
+      { key: 'diagData', label: 'Data do diagnóstico', type: 'date', noFuture: true },
+      { key: 'suorData', label: 'Teste do suor — data', type: 'date', noFuture: true },
+      { key: 'suorValor', label: 'Teste do suor — cloreto', unit: 'mmol/L', type: 'num', min: 0, max: 200 },
+      { key: 'irt1', label: '1ª IRT', unit: 'ng/mL', type: 'num', min: 0 },
+      { key: 'irt1Data', label: '1ª IRT — data', type: 'date', noFuture: true },
+      { key: 'irt2', label: '2ª IRT', unit: 'ng/mL', type: 'num', min: 0 },
+      { key: 'irt2Data', label: '2ª IRT — data', type: 'date', noFuture: true },
       { key: 'variante1', label: 'Variante CFTR 1', type: 'combo', suggestions: VARIANTES_CFTR },
       { key: 'variante2', label: 'Variante CFTR 2', type: 'combo', suggestions: VARIANTES_CFTR },
     ],
@@ -121,7 +126,10 @@ export const PATIENT_FIELD_BY_KEY = Object.fromEntries(PATIENT_FIELDS.map((f) =>
 // ---------------------------------------------------------------------------
 // Registros (cada aba da planilha original)
 // ---------------------------------------------------------------------------
-const D = { key: 'date', label: 'Data', type: 'date', required: true };
+// limites (min/max/noFuture) iguais às regras de validação da planilha
+const D = { key: 'date', label: 'Data', type: 'date', required: true, noFuture: true };
+const PESO = { key: 'peso', label: 'Peso', unit: 'kg', type: 'num', min: 0, max: 200 };
+const ESTATURA = { key: 'estatura', label: 'Estatura', unit: 'cm', type: 'num', min: 30, max: 220, rangeMsg: 'Estatura em cm, entre 30 e 220 (ex.: 152). Não use metros' };
 
 export const SPIRO_PARAMS = [
   { k: 'cvf', label: 'CVF', unit: 'L' },
@@ -136,9 +144,10 @@ export const SPIRO_COLS = [
   { k: 'pre', label: 'Pré-BD' },
   { k: 'pos', label: 'Pós-BD' },
 ];
-const spiroFields = SPIRO_PARAMS.flatMap((p) =>
-  SPIRO_COLS.map((c) => ({ key: `${p.k}_${c.k}`, label: `${p.label} ${c.label}`, unit: p.unit, type: 'num', grid: { row: p.k, col: c.k } })),
-);
+const spiroFields = SPIRO_PARAMS.flatMap((p) => [
+  ...SPIRO_COLS.map((c) => ({ key: `${p.k}_${c.k}`, label: `${p.label} ${c.label}`, unit: p.unit, type: 'num', grid: { row: p.k, col: c.k } })),
+  { key: `${p.k}_bd`, label: `${p.label} BD %`, type: 'num', grid: { row: p.k, col: 'bd' }, hint: 'Valor digitado; em branco = (pós − pré) / pré × 100' },
+]);
 
 const LAB_GROUPS = [
   ['Hemograma', [['leuco', 'Leucócitos', '/mm³'], ['eos', 'Eosinófilos', '%'], ['linf', 'Linfócitos', '%'], ['neut', 'Neutrófilos', '%'], ['plaq', 'Plaquetas', 'mil/mm³'], ['hb', 'Hemoglobina', 'g/dL'], ['ht', 'Hematócrito', '%'], ['hm', 'Hemácias', 'milhões/mm³']]],
@@ -153,7 +162,7 @@ const LAB_GROUPS = [
   ['Lipídios', [['ct', 'Colesterol total'], ['hdl', 'HDL'], ['ldl', 'LDL'], ['trig', 'Triglicerídeos']]],
 ];
 const labFields = LAB_GROUPS.flatMap(([group, items]) =>
-  items.map(([key, label, unit]) => ({ key, label, unit, type: 'val', group })),
+  items.map(([key, label, unit]) => ({ key, label, unit, type: 'val', group, min: 0, ...(['eos', 'linf', 'neut'].includes(key) ? { max: 100 } : {}) })),
 );
 
 const VISIT_LINKS = [
@@ -162,7 +171,9 @@ const VISIT_LINKS = [
   { key: 'estatura', from: 'antropometria', label: 'Estatura', unit: 'cm' },
   { key: 'zei', from: 'antropometria', label: 'Z E/I' },
   { key: 'zimc', from: 'antropometria', label: 'Z IMC' },
+  { key: 'vef1_pre', from: 'funcao', label: 'VEF1', unit: 'L' },
   { key: 'vef1_ppre', from: 'funcao', label: 'VEF1 (% prev.)' },
+  { key: 'cvf_pre', from: 'funcao', label: 'CVF', unit: 'L' },
   { key: 'cvf_ppre', from: 'funcao', label: 'CVF (% prev.)' },
   { key: 'germes', from: 'cultura', label: 'Cultura' },
   { key: 'suor', from: 'laboratorio', label: 'Suor', unit: 'mmol/L' },
@@ -190,12 +201,12 @@ export const SECTIONS = [
     singular: 'medida antropométrica',
     fields: [
       D,
-      { key: 'peso', label: 'Peso', unit: 'kg', type: 'num' },
-      { key: 'estatura', label: 'Estatura', unit: 'cm', type: 'num' },
-      { key: 'pc', label: 'Perímetro cefálico', unit: 'cm', type: 'num' },
-      { key: 'zpi', label: 'Z P/I', type: 'num', auto: 'zpi', hint: 'Peso/idade (até 10 anos)' },
-      { key: 'zei', label: 'Z E/I', type: 'num', auto: 'zei', hint: 'Estatura/idade' },
-      { key: 'zimc', label: 'Z IMC', type: 'num', auto: 'zimc', hint: 'IMC/idade' },
+      PESO,
+      ESTATURA,
+      { key: 'pc', label: 'Perímetro cefálico', unit: 'cm', type: 'num', min: 20, max: 70 },
+      { key: 'zpi', label: 'Z P/I', type: 'num', min: -10, max: 10, auto: 'zpi', hint: 'Peso/idade (até 10 anos)' },
+      { key: 'zei', label: 'Z E/I', type: 'num', min: -10, max: 10, auto: 'zei', hint: 'Estatura/idade' },
+      { key: 'zimc', label: 'Z IMC', type: 'num', min: -10, max: 10, auto: 'zimc', hint: 'IMC/idade' },
       { key: 'zpa', label: 'Z P/A', type: 'num', auto: 'zpa', hint: 'Peso/altura (até 5 anos)' },
     ],
     columns: ['date', 'idade', 'peso', 'estatura', 'pc', 'imc', 'zpi', 'zei', 'zimc', 'zpa'],
@@ -207,8 +218,8 @@ export const SECTIONS = [
     layout: 'spiro',
     fields: [
       D,
-      { key: 'peso', label: 'Peso', unit: 'kg', type: 'num' },
-      { key: 'estatura', label: 'Estatura', unit: 'cm', type: 'num' },
+      PESO,
+      ESTATURA,
       ...spiroFields,
       { key: 'obs', label: 'Observações / interpretação', type: 'textarea', wide: true },
     ],
@@ -244,12 +255,12 @@ export const SECTIONS = [
     layout: 'visits',
     links: VISIT_LINKS,
     fields: [
-      D,
+      { ...D, noFuture: false },
       { key: 'visita', label: 'Visita', type: 'select', options: VISITAS },
       { key: 'dose', label: 'Dose do modulador', type: 'combo', suggestions: ['50mg', '100mg', 'Suspenso'] },
       { key: 'creon', label: 'Insuf. pancreática (Creon)', type: 'select', options: CREON },
-      { key: 'suplemento', label: 'Suplemento', type: 'select', options: SUPLEMENTO },
-      { key: 'salina', label: 'Salina hipertônica', type: 'select', options: ['Não', '3', '5', '7', 'Suspendeu'] },
+      { key: 'suplemento', label: 'Suplemento', type: 'select', options: SUPLEMENTO_VISITA, hint: 'Ggt = gastrostomia' },
+      { key: 'salina', label: 'Salina hipertônica', type: 'select', options: ['Não', '3', '5', '7'] },
       { key: 'alfadornase', label: 'Alfadornase', type: 'seg', options: SIM_NAO },
       { key: 'ci', label: 'Corticoide inalatório', type: 'seg', options: SIM_NAO },
       { key: 'laba', label: 'LABA', type: 'seg', options: SIM_NAO },
@@ -275,8 +286,8 @@ export const SECTIONS = [
     fields: [
       D,
       { key: 'tratamento', label: 'Tratamento', type: 'seg', options: ['Oral', 'Intravenoso', 'Inalatório'] },
-      { key: 'antibiotico', label: 'Antibiótico(s)', type: 'text', wide: true },
-      { key: 'dias', label: 'Dias de tratamento', type: 'num' },
+      { key: 'antibiotico', label: 'Antibiótico(s)', type: 'combo', suggestions: ANTIBIOTICOS, wide: true },
+      { key: 'dias', label: 'Dias de tratamento', type: 'num', min: 1, max: 365 },
       { key: 'obs', label: 'Observações', type: 'textarea', wide: true },
     ],
     columns: ['date', 'tratamento', 'antibiotico', 'dias', 'obs'],
@@ -288,11 +299,13 @@ export const SECTIONS = [
     fields: [
       D,
       { key: 'germes', label: 'Patógeno(s)', type: 'chips', options: PATOGENOS.filter((p) => p.k !== 'flora').map((p) => ({ v: p.k, label: p.label })), wide: true },
-      { key: 'antibiotico', label: 'Antibiótico(s)', type: 'text', wide: true },
-      { key: 'duracao', label: 'Duração do tratamento', type: 'text' },
+      { key: 'antibiotico', label: 'Antibiótico(s)', type: 'combo', suggestions: ANTIBIOTICOS, wide: true },
+      { key: 'dias', label: 'Dias de tratamento', type: 'num', min: 1, max: 365 },
+      // anotação em texto das planilhas antigas (ex.: "21 + 28 dias"); só aparece quando existe
+      { key: 'duracao', label: 'Duração (anotação)', type: 'text', showIf: (r) => !!r.duracao },
       { key: 'obs', label: 'Observações', type: 'textarea', wide: true },
     ],
-    columns: ['date', 'germes', 'antibiotico', 'duracao', 'obs'],
+    columns: ['date', 'germes', 'antibiotico', 'dias', 'duracao', 'obs'],
   },
   {
     type: 'internamento',
@@ -300,9 +313,9 @@ export const SECTIONS = [
     singular: 'internamento',
     fields: [
       { ...D, label: 'Data de admissão' },
-      { key: 'alta', label: 'Data da alta', type: 'date' },
+      { key: 'alta', label: 'Data da alta', type: 'date', noFuture: true, notBefore: 'date' },
       { key: 'local', label: 'Local', type: 'combo', suggestions: ['HEC'] },
-      { key: 'motivo', label: 'Motivo', type: 'seg', options: ['Exacerbação pulmonar', 'Outras causas'] },
+      { key: 'motivo', label: 'Motivo', type: 'select', options: MOTIVOS_INTERNAMENTO },
       { key: 'descricao', label: 'Diagnóstico / medicamentos utilizados', type: 'textarea', wide: true },
     ],
     columns: ['date', 'alta', 'diasInternacao', 'local', 'motivo', 'descricao'],
@@ -325,12 +338,12 @@ export const SECTIONS = [
     singular: 'peak flow',
     fields: [
       D,
-      { key: 'altura', label: 'Altura', unit: 'cm', type: 'num' },
-      { key: 'pfe', label: 'PFE medido', unit: 'L/min', type: 'num' },
-      { key: 'pfePrev', label: 'PFE previsto', unit: 'L/min', type: 'num' },
+      { key: 'altura', label: 'Altura', unit: 'cm', type: 'num', min: 30, max: 220, rangeMsg: 'Altura em cm, entre 30 e 220 (ex.: 152). Não use metros' },
+      { key: 'pfe', label: 'PFE medido', unit: 'L/min', type: 'num', min: 0, max: 1000 },
+      { key: 'pfePrev', label: 'PFE previsto', unit: 'L/min', type: 'num', calcKey: 'pfePredito', hint: 'Em branco = calcula pela altura: masc. 5,3 × altura − 433; fem. 4,4 × altura − 324' },
       { key: 'obs', label: 'Observações', type: 'text', wide: true },
     ],
-    columns: ['date', 'altura', 'pfe', 'pfePrev', 'pfePct', 'obs'],
+    columns: ['date', 'altura', 'pfe', 'pfePredito', 'pfePct', 'obs'],
   },
   {
     type: 'caminhada',
@@ -338,8 +351,8 @@ export const SECTIONS = [
     singular: 'teste de caminhada (TC6M)',
     fields: [
       D,
-      { key: 'distancia', label: 'Distância percorrida', unit: 'm', type: 'num' },
-      { key: 'distPrev', label: 'Distância predita', unit: 'm', type: 'num', hint: 'Em branco = calcula pela equação 622,461 − 1,846×idade + 61,503×sexo (masc.=1)' },
+      { key: 'distancia', label: 'Distância percorrida', unit: 'm', type: 'num', min: 0, max: 1500 },
+      { key: 'distPrev', label: 'Distância predita', unit: 'm', type: 'num', calcKey: 'distPredita', hint: 'Em branco = calcula pela equação 622,461 − 1,846×idade + 61,503×sexo (masc.=1)' },
       { key: 'spo2Ini', label: 'SpO₂ inicial', unit: '%', type: 'num' },
       { key: 'spo2Min', label: 'SpO₂ mínima', unit: '%', type: 'num' },
       { key: 'obs', label: 'Observações', type: 'text', wide: true },
@@ -397,6 +410,7 @@ export const COMPUTED_LABELS = {
   idade: { label: 'Idade' },
   imc: { label: 'IMC', unit: 'kg/m²' },
   diasInternacao: { label: 'Dias' },
+  pfePredito: { label: 'PFE previsto', unit: 'L/min' },
   pfePct: { label: '% previsto' },
   distPredita: { label: 'Distância predita', unit: 'm' },
   distPct: { label: '% predito' },
