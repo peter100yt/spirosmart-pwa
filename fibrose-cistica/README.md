@@ -1,4 +1,4 @@
-# Registro FC — acompanhamento de pacientes com fibrose cística
+# FibroSmart — acompanhamento de pacientes com fibrose cística
 
 Sistema web (PWA, funciona offline) que substitui a planilha individual por paciente
 (abas DADOS, Antropometria, Internamentos, Exacerbação/Erradicação, Laboratório, Culturas,
@@ -103,7 +103,7 @@ serviço o uso do servidor em nuvem.
 
 Em *Dados e backup › Backup automático*, o administrador cria uma senha e recebe um script para colar em
 script.google.com. Uma vez por dia o script pede a cópia à função `backup`, guarda na pasta
-"Registro FC - backups" do Google Drive e confirma ao sistema, que mostra a data da última cópia e avisa
+"FibroSmart - backups" do Google Drive e confirma ao sistema, que mostra a data da última cópia e avisa
 se ficar 2 dias sem nenhuma. Ficam as 30 cópias mais recentes e uma por mês dos 12 meses anteriores.
 
 * A cópia já sai do servidor criptografada (AES-256). A senha não é guardada em lugar nenhum: **sem ela, não

@@ -35,9 +35,9 @@ function TopBar({ route }) {
   const link = (href, label, icon, on) => html`<a class=${'nav-link' + (on ? ' on' : '')} href=${href} aria-current=${on ? 'page' : null}><${Icon} name=${icon} size=${17} /><span>${label}</span></a>`;
   return html`<header class="topbar">
     <div class="topbar-in">
-      <a class="brand" href="#/" aria-label="Registro FC — início">
+      <a class="brand" href="#/" aria-label="FibroSmart — início">
         <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M15 8c-3 0-6 4-6 10 0 3 1.4 5 3.5 5 2 0 2.5-1.7 2.5-4V8zM17 8c3 0 6 4 6 10 0 3-1.4 5-3.5 5-2 0-2.5-1.7-2.5-4V8z" fill="#fff"/></svg>
-        <span class="brand-t">Registro FC</span>
+        <span class="brand-t">FibroSmart</span>
       </a>
       <nav class="nav">
         ${link('#/', 'Painel', 'dash', !a)}
@@ -104,7 +104,7 @@ let updateRequested = false;
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').then((reg) => {
-      const offer = (w) => toast('Nova versão do Registro FC disponível.', { action: 'Atualizar', onAction: () => { updateRequested = true; w.postMessage('skipWaiting'); }, timeout: 0 });
+      const offer = (w) => toast('Nova versão do FibroSmart disponível.', { action: 'Atualizar', onAction: () => { updateRequested = true; w.postMessage('skipWaiting'); }, timeout: 0 });
       if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;

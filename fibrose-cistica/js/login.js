@@ -25,7 +25,7 @@ function Moldura({ children }) {
     <aside class="login-brand">
       <div class="login-logo">
         <svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff" /><path d="M15 8c-3 0-6 4-6 10 0 3 1.4 5 3.5 5 2 0 2.5-1.7 2.5-4V8zM17 8c3 0 6 4 6 10 0 3-1.4 5-3.5 5-2 0-2.5-1.7-2.5-4V8z" fill="var(--login-panel)" /></svg>
-        <span>Registro FC</span>
+        <span>FibroSmart</span>
       </div>
       <${FlowVolume} />
       <p class="login-tag">Acompanhamento de pacientes com fibrose cística</p>
@@ -132,7 +132,7 @@ export function AcessoPage({ tipo, codigo }) {
   };
   return html`<${Moldura}><div class="login-form">
     <h1>${convite ? 'Crie sua senha' : 'Nova senha'}</h1>
-    <p class="login-sub">${convite ? 'Ela será usada com seu e-mail para entrar no Registro FC.' : 'A senha anterior deixa de valer.'}</p>
+    <p class="login-sub">${convite ? 'Ela será usada com seu e-mail para entrar no FibroSmart.' : 'A senha anterior deixa de valer.'}</p>
     <${FormSenha} aoSalvar=${salvar} botao=${convite ? 'Criar senha e entrar' : 'Salvar e entrar'} />
   </div></${Moldura}>`;
 }
@@ -143,7 +143,7 @@ export function AvisoAcesso() {
   const semAcesso = fase === 'sem-acesso';
   return html`<${Moldura}><div class="login-form">
     <h1>${semAcesso ? 'Sem acesso' : 'Sem conexão'}</h1>
-    <p class="login-sub">${semAcesso ? `A conta ${usuario?.email || ''} não está liberada para o Registro FC. Fale com o administrador do sistema.` : erro}</p>
+    <p class="login-sub">${semAcesso ? `A conta ${usuario?.email || ''} não está liberada para o FibroSmart. Fale com o administrador do sistema.` : erro}</p>
     ${!semAcesso && html`<button class="btn btn-primary btn-lg login-submit" onClick=${iniciar}>Tentar de novo</button>`}
     ${usuario || semAcesso ? html`<button class="btn btn-lg login-submit" onClick=${sair}>Sair desta conta</button>` : ''}
   </div></${Moldura}>`;

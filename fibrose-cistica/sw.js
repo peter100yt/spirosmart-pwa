@@ -1,6 +1,6 @@
-// Service worker do Registro FC: funcionamento offline.
+// Service worker do FibroSmart: funcionamento offline.
 // IMPORTANTE: ao publicar uma nova versão, altere VERSION para que os usuários recebam a atualização.
-const VERSION = 'registro-fc-v10';
+const VERSION = 'fibrosmart-v11';
 const ASSETS = [
   './', // não listar index.html: alguns serviços o redirecionam e a página deixaria de abrir
   'manifest.webmanifest',
@@ -46,7 +46,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('registro-fc-') && k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^(fibrosmart|registro-fc)-/.test(k) && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

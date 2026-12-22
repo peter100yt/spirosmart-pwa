@@ -60,7 +60,7 @@ function patientCode(i) {
 /** monta a base completa (uma aba por tipo de registro) */
 export function buildDatabaseWorkbook(ExcelJS, { patients, recordsOf, pseudonymize = false, before }) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Registro FC';
+  wb.creator = 'FibroSmart';
   wb.created = new Date();
   if (before) before(wb);
   const sorted = [...patients].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || a.nome.localeCompare(b.nome));
@@ -236,7 +236,7 @@ export function buildPatientWorkbook(ExcelJS, patient, records) {
 
 export function buildAnnualWorkbook(ExcelJS, year, rows, pseudonymize) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Registro FC';
+  wb.creator = 'FibroSmart';
   let cols = ANNUAL_COLUMNS.map((c) => ({ key: c.key, label: c.group === 'Paciente' ? c.label : `${c.group} — ${c.label}`, date: c.date }));
   let data = rows;
   if (pseudonymize) {

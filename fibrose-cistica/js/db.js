@@ -1,5 +1,5 @@
 // Dados em memória com notificação de mudanças, gravados no servidor (com login) ou no IndexedDB (sem login).
-const DB_NAME = 'registro-fc';
+const DB_NAME = 'registro-fc'; // nome antigo do sistema: não mudar, senão os dados locais deixam de ser encontrados
 const DB_VERSION = 1;
 
 let dbp = null;

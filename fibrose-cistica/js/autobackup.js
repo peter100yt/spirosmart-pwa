@@ -31,12 +31,12 @@ export function situacao(c, agora = Date.now()) {
   return parada ? 'parada' : c.salvo_em ? 'em-dia' : 'aguardando';
 }
 
-export const scriptDrive = (endereco, token) => `// Registro FC: guarda uma cópia criptografada por dia no seu Google Drive.
+export const scriptDrive = (endereco, token) => `// FibroSmart: guarda uma cópia criptografada por dia no seu Google Drive.
 // Não compartilhe este script: ele contém o código que autoriza baixar as cópias.
 const ENDERECO = '${endereco}';
 const TOKEN = '${token}';
-const PASTA = 'Registro FC - backups';
-const NOME = /^registro-fc-(\\d{4}-\\d{2})-\\d{2}-\\d{4}\\.json$/;
+const PASTA = 'FibroSmart - backups';
+const NOME = /^(?:fibrosmart|registro-fc)-(\\d{4}-\\d{2})-\\d{2}-\\d{4}\\.json$/;
 
 // Rode esta função uma vez: ela faz o primeiro backup e agenda os próximos.
 function instalar() {
@@ -53,7 +53,7 @@ function fazerBackup() {
   const copia = JSON.parse(texto);
   if (copia.format !== 'registro-fc-backup' || !copia.encrypted || !copia.data) throw new Error('O servidor não devolveu um backup válido.');
   const pasta = abrirPasta();
-  const nome = 'registro-fc-' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd-HHmm') + '.json';
+  const nome = 'fibrosmart-' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd-HHmm') + '.json';
   const arquivo = pasta.createFile(nome, texto, 'application/json');
   if (arquivo.getBlob().getDataAsString() !== texto) throw new Error('O arquivo não foi gravado por inteiro no Drive.');
   chamar('confirmar');
@@ -72,10 +72,10 @@ function chamar(acao) {
       });
       if (r.getResponseCode() === 200) return r.getContentText('UTF-8');
       erro = 'resposta ' + r.getResponseCode();
-      if (r.getResponseCode() === 401) { erro = 'este script foi substituído ou desligado no Registro FC'; break; }
+      if (r.getResponseCode() === 401) { erro = 'este script foi substituído ou desligado no FibroSmart'; break; }
     } catch (e) { erro = e.message; }
   }
-  throw new Error('Backup do Registro FC não concluído: ' + erro + '.');
+  throw new Error('Backup do FibroSmart não concluído: ' + erro + '.');
 }
 
 function abrirPasta() {
@@ -100,7 +100,8 @@ function limparAntigos(pasta) {
     const f = it.next();
     if (NOME.test(f.getName())) copias.push(f);
   }
-  copias.sort((a, b) => (a.getName() < b.getName() ? 1 : -1));
+  const data = (f) => f.getName().slice(-20); // aaaa-mm-dd-hhmm.json, igual nos nomes antigo e novo
+  copias.sort((a, b) => (data(a) < data(b) ? 1 : -1));
   const meses = {};
   copias.slice(30).forEach((f) => {
     const mes = f.getName().match(NOME)[1];

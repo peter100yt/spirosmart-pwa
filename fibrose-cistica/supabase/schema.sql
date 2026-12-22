@@ -1,4 +1,4 @@
--- Registro FC — banco de dados no Supabase.
+-- FibroSmart — banco de dados no Supabase.
 -- Rode este arquivo inteiro no SQL Editor (pode ser rodado de novo sem perder dados).
 -- Depois: crie o primeiro usuário em Authentication > Users e rode
 --   select public.definir_admin('email-do-administrador', 'Nome');
