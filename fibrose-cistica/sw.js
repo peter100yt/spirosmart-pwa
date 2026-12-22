@@ -1,6 +1,6 @@
 // Service worker do Registro FC: funcionamento offline.
 // IMPORTANTE: ao publicar uma nova versão, altere VERSION para que os usuários recebam a atualização.
-const VERSION = 'registro-fc-v5';
+const VERSION = 'registro-fc-v6';
 const ASSETS = [
   './',
   'index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   'js/forms.js',
   'js/growth-data.js',
   'js/growth.js',
+  'js/login.js',
   'js/pages.js',
   'js/patient.js',
   'js/report.js',

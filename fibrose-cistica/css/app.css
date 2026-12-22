@@ -479,6 +479,45 @@ table.data td.details .ellipsis { max-width: 360px; }
 @media (max-width: 720px) { .alert-list > li { grid-template-columns: 1fr; } .kpi-v { font-size: 24px; } }
 @media print { .dash .page-actions { display: none !important; } }
 
+/* login (#/login) */
+:root { --login-panel: #1b54a9; }
+@media (prefers-color-scheme: dark) { :root { --login-panel: #15294a; } }
+.login { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: 100vh; min-height: 100dvh; background: var(--surface); }
+.login-brand { background: var(--login-panel); color: #fff; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden; }
+.login-logo { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.login-tag { margin: 0; font-size: clamp(24px, 2.3vw, 32px); line-height: 1.2; font-weight: 650; letter-spacing: -0.015em; text-wrap: balance; max-width: 440px; }
+.login-curve { width: calc(100% + 96px); margin: 0 -48px; flex: 1 1 0px; min-height: 0; max-height: 460px; }
+.lc-grid path { stroke: rgba(255, 255, 255, .09); }
+.lc-axis { stroke: rgba(255, 255, 255, .28); }
+.lc-ref { stroke: rgba(255, 255, 255, .34); stroke-width: 1.5; }
+.lc-main { stroke: #fff; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; animation: lc-draw 1.6s cubic-bezier(.5, 0, .2, 1) both; }
+@keyframes lc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.login-main { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px 24px; }
+.login-form { width: 100%; max-width: 372px; margin: auto 0; display: flex; flex-direction: column; gap: 18px; }
+.login-form h1 { font-size: 30px; letter-spacing: -0.02em; }
+.login-sub { margin: -10px 0 8px; color: var(--text-2); }
+.login-form .field-label { font-size: 13.5px; color: var(--text); }
+.login-form .input { height: 46px; padding: 0 14px; font-size: 16px; border-radius: 10px; }
+.login-pass { position: relative; }
+.login-pass .input { padding-right: 52px; }
+.login-pass .icon-btn { position: absolute; right: 5px; top: 5px; }
+.login-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.login-row .link-btn { font-size: 13.5px; font-weight: 600; min-height: 28px; padding: 0; }
+.login-row .toggle input { margin: 0; }
+.login-submit { width: 100%; border-radius: 10px; margin-top: 4px; }
+.login-note { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 11px 14px; border-radius: 10px; background: var(--primary-soft); color: var(--text); font-size: 13.5px; }
+.login-note .icon { color: var(--link); margin-top: 1px; }
+.login-foot { margin: 24px 0 0; font-size: 12.5px; color: var(--text-2); text-align: center; }
+@media (max-width: 860px) {
+  .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .login-brand { padding: calc(22px + env(safe-area-inset-top)) 24px 22px; gap: 0; }
+  .login-curve, .login-tag { display: none; }
+  .login-main { padding: 32px 24px calc(20px + env(safe-area-inset-bottom)); }
+  .login-form { margin: 0 0 auto; }
+}
+@media (max-height: 620px) and (min-width: 861px) { .login-curve { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lc-main { animation: none; } }
+
 /* evolução no resumo; BD% digitável na espirometria */
 .trend-title { margin: 8px 0 12px; }
 .trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
