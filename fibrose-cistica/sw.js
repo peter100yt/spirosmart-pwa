@@ -1,9 +1,8 @@
 // Service worker do Registro FC: funcionamento offline.
 // IMPORTANTE: ao publicar uma nova versão, altere VERSION para que os usuários recebam a atualização.
-const VERSION = 'registro-fc-v9';
+const VERSION = 'registro-fc-v10';
 const ASSETS = [
-  './',
-  'index.html',
+  './', // não listar index.html: alguns serviços o redirecionam e a página deixaria de abrir
   'manifest.webmanifest',
   'css/app.css',
   'js/app.js',
@@ -60,7 +59,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    event.respondWith(caches.match('index.html').then((r) => r || fetch(req)));
+    event.respondWith(caches.match(self.registration.scope).then((r) => r || fetch(req)));
     return;
   }
   event.respondWith(
