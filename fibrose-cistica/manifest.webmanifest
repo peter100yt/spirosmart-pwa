@@ -1,6 +1,6 @@
 {
-  "name": "Registro FC — Fibrose Cística",
-  "short_name": "Registro FC",
+  "name": "FibroSmart — Fibrose Cística",
+  "short_name": "FibroSmart",
   "description": "Registro e acompanhamento de pacientes com fibrose cística: dados clínicos, exames e moduladores de CFTR.",
   "lang": "pt-BR",
   "start_url": "./",

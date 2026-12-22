@@ -307,7 +307,7 @@ export function DataPage() {
     });
     if (pw === null) return;
     const blob = await makeBackup(db.snapshot(), pw || null);
-    downloadBlob(blob, `backup-registro-fc-${todayISO()}${pw ? '-protegido' : ''}.json`);
+    downloadBlob(blob, `backup-fibrosmart-${todayISO()}${pw ? '-protegido' : ''}.json`);
     await db.setMeta('lastBackup', Date.now());
     toast('Backup gerado. Guarde o arquivo em local seguro.', { kind: 'ok' });
   };

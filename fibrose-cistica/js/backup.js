@@ -1,5 +1,5 @@
 // Backup completo em JSON, com criptografia opcional (AES-GCM + PBKDF2) por senha.
-const FORMAT = 'registro-fc-backup';
+const FORMAT = 'registro-fc-backup'; // nome antigo do sistema: não mudar, identifica os backups já feitos
 const ITER = 310000;
 
 const enc = new TextEncoder();
@@ -65,8 +65,8 @@ export function isEncrypted(obj) {
 /** lê o arquivo; askPassword() é chamado se o backup for criptografado */
 export async function readBackup(text, askPassword) {
   let obj;
-  try { obj = JSON.parse(text); } catch { throw new Error('Arquivo inválido: não é um backup do Registro FC.'); }
-  if (!obj || obj.format !== FORMAT) throw new Error('Arquivo inválido: não é um backup do Registro FC.');
+  try { obj = JSON.parse(text); } catch { throw new Error('Arquivo inválido: não é um backup do FibroSmart.'); }
+  if (!obj || obj.format !== FORMAT) throw new Error('Arquivo inválido: não é um backup do FibroSmart.');
   if (isEncrypted(obj)) {
     const password = await askPassword();
     if (!password) throw new Error('Senha não informada.');
