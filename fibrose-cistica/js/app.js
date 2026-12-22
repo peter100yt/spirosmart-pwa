@@ -9,15 +9,26 @@ import { PatientPage } from './patient.js';
 import { LoginPage, AcessoPage, AvisoAcesso } from './login.js';
 import { EquipePage, ContaMenu, DadosLocais } from './team.js';
 import { comLogin, iniciar, useAuth, ehAdmin } from './auth.js';
+import { useCopia, consultarCopia, situacao } from './autobackup.js';
 
 const WEEK = 7 * 864e5;
 
-function needsBackup() {
+function needsBackup(copia) {
   const { meta, patients } = db.store;
   if (!patients.size || !ehAdmin()) return false; // com login, o backup fica a cargo do administrador
+  if (copia === 'em-dia' || (comLogin && copia === 'desconhecido')) return false;
+  if (copia === 'parada') return true;
   if (!meta.lastBackup) return true;
   return (meta.lastChange || 0) > meta.lastBackup && Date.now() - meta.lastBackup > WEEK;
 }
+
+/** aviso na barra; com login, considera também o backup automático */
+function AvisoBackup({ copia }) {
+  if (!needsBackup(copia)) return null;
+  const texto = copia === 'parada' ? 'Backup automático parado' : 'Backup pendente';
+  return html`<a class="backup-pill" href="#/dados" title=${copia === 'parada' ? 'Nenhuma cópia nova nos últimos 2 dias' : 'Há alterações sem backup'}><${Icon} name="alert" size=${15} /><span>${texto}</span></a>`;
+}
+const AvisoBackupServidor = () => html`<${AvisoBackup} copia=${situacao(useCopia())} />`;
 
 function TopBar({ route }) {
   const a = route.parts[0];
@@ -35,7 +46,7 @@ function TopBar({ route }) {
         ${link('#/dados', 'Dados e backup', 'db', a === 'dados')}
         ${comLogin && ehAdmin() && link('#/equipe', 'Equipe', 'shield', a === 'equipe')}
       </nav>
-      ${needsBackup() && html`<a class="backup-pill" href="#/dados" title="Há alterações sem backup"><${Icon} name="alert" size=${15} /><span>Backup pendente</span></a>`}
+      ${!comLogin ? html`<${AvisoBackup} />` : ehAdmin() && html`<${AvisoBackupServidor} />`}
       ${comLogin && html`<${ContaMenu} />`}
     </div>
   </header>`;
@@ -79,7 +90,11 @@ render(html`<${App} />`, document.getElementById('app'));
 
 // com servidor: traz as alterações da equipe ao voltar para a aba e a cada 2 minutos
 if (comLogin) {
-  const atualizar = () => { if (document.visibilityState === 'visible') db.sync().catch(() => {}); };
+  const atualizar = () => {
+    if (document.visibilityState !== 'visible') return;
+    db.sync().catch(() => {});
+    if (db.store.ready && ehAdmin()) consultarCopia().catch(() => {});
+  };
   document.addEventListener('visibilitychange', atualizar);
   setInterval(atualizar, 2 * 60 * 1000);
 }
